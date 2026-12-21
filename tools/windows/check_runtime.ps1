@@ -47,9 +47,24 @@ if ($ForDistribution) {
     if ($bytes -match 'RSDS[\s\S]{20}(?:[A-Z]:|[\\/])') {
         throw 'Absolute PDB path in release executable. Rebuild with tools/windows/build_release.ps1.'
     }
-    $wideHome = [Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes($HOME))
-    if ($text.Replace('/','\').Contains($HOME, [StringComparison]::OrdinalIgnoreCase) -or
-        $bytes.Contains($wideHome)) {
-        throw 'Development path in release executable. Rebuild with tools/windows/build_release.ps1.'
+    # GitHub-hosted Windows shares a generic profile name with Rust's prebuilt
+    # libraries. Check the actual build locations instead of that shared name.
+    $hosted = $env:GITHUB_ACTIONS -eq 'true' -and $env:SOURCEFORM_RUNNER -eq 'github-hosted'
+    $paths = @($HOME)
+    if ($hosted) {
+        $rustup = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $HOME '.rustup' }
+        $paths = @($env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:CARGO_HOME, $rustup)
+        if ($paths -contains $null -or $paths -contains '') { throw 'Missing GitHub build directory.' }
+    }
+    $text = $text.Replace('/','\')
+    foreach ($path in $paths) {
+        if (!$path) { continue }
+        $local = $path.Replace('/','\')
+        $wide = [Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes($local))
+        $wideSlash = [Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes($local.Replace('\','/')))
+        if ($text.Contains($local, [StringComparison]::OrdinalIgnoreCase) -or
+            $bytes.Contains($wide) -or $bytes.Contains($wideSlash)) {
+            throw 'Development path in release executable. Rebuild with tools/windows/build_release.ps1.'
+        }
     }
 }

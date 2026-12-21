@@ -16,7 +16,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -47,6 +47,8 @@ jobs:
           Expand-Archive -LiteralPath $zip -DestinationPath "$tools/wix314"
 
       - name: Build MSI, verify the embedded CLI and prepare notices
+        env:
+          SOURCEFORM_RUNNER: ${{ runner.environment }}
         run: |
           $tools = Join-Path $env:RUNNER_TEMP 'sourceform-tools'
           $out = Join-Path $env:RUNNER_TEMP 'sourceform-output'
@@ -57,7 +59,7 @@ jobs:
           Get-Content "$out/artifacts/SHA256SUMS.txt" | ForEach-Object { "    $_" } >> $env:GITHUB_STEP_SUMMARY
 
       - name: Save the verified pair and checksums
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Sourceform-CLI-Windows-x64-${{ github.sha }}
           if-no-files-found: error

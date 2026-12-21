@@ -42,6 +42,7 @@ $build.Environment['CARGO_ENCODED_RUSTFLAGS']=@(
     "--remap-path-prefix=$root=/source"
     "--remap-path-prefix=$homeDir=/cargo"
     "--remap-path-prefix=$out=/target"
+    "--remap-path-prefix=$gnu=/rustup"
 ) -join [char]31
 foreach ($arg in 'rustc','--release','--frozen','--features','basic-release','--bin','daw','--target',$paths.Target,'--target-dir',$out,'--',"-Clink-arg=-Wl,-Map=$out/daw.map"){
     $build.ArgumentList.Add($arg)
