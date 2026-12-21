@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <!-- The PATH-aware release upgrades 0.1.0 and 0.1.1. -->
+  <Product Id="D7909D8E-CFCE-4FA9-A788-86839BDE1E2B" Name="Sourceform CLI" Language="1033"
+           Version="0.1.2" Manufacturer="Headless DAW" UpgradeCode="01544F36-A66E-4080-A227-B70763C1A543">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" />
+    <!-- Keep the previous registration until the new install script has run.
+         Late removal requires the same Cli component GUID, key path and file location. -->
+    <MajorUpgrade Schedule="afterInstallExecute" DowngradeErrorMessage="A newer version is installed." />
+    <!-- FindRelatedProducts sets this only for first installation over an older product. -->
+    <Condition Message="Upgrading requires Windows Installer rollback. Keep the existing version and contact your administrator.">
+      NOT WIX_UPGRADE_DETECTED OR (NOT RollbackDisabled AND NOT DISABLEROLLBACK)
+    </Condition>
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <!-- Only the copy in the MSI runs. No PATH contents or user input in the command line. -->
+    <Property Id="DAW_PATH" Secure="yes" Value="1" />
+    <Property Id="DawChecked" Value="1" />
+    <Property Id="DAW_SAVED" Hidden="yes" Secure="yes">
+      <RegistrySearch Id="FindPathReceipt" Root="HKCU" Key="Software\Headless DAW"
+                      Name="PathReceipt" Type="raw" Win64="yes" />
+    </Property>
+    <Binary Id="DawPathTool" SourceFile="$(env.DAW_RELEASE)" />
+    <CustomAction Id="DawAppend" BinaryKey="DawPathTool" ExeCommand="__msi-path add"
+                  Execute="commit" Impersonate="yes" Return="check" />
+    <CustomAction Id="DawSkip" BinaryKey="DawPathTool" ExeCommand="__msi-path skip"
+                  Execute="commit" Impersonate="yes" Return="check" />
+    <CustomAction Id="DawForget" BinaryKey="DawPathTool" ExeCommand="__msi-path remove"
+                  Execute="commit" Impersonate="yes" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="DawAppend" Sequence="6496">NOT Installed AND NOT DAW_SAVED AND DAW_PATH = "1"</Custom>
+      <Custom Action="DawSkip" Sequence="6497">NOT Installed AND NOT DAW_SAVED AND DAW_PATH &lt;&gt; "1"</Custom>
+      <Custom Action="DawForget" Sequence="6498">REMOVE = "ALL" AND NOT UPGRADINGPRODUCTCODE AND DAW_SAVED</Custom>
+    </InstallExecuteSequence>
+    <Media Id="1" Cabinet="daw.cab" EmbedCab="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="DawDir" Name="Headless DAW">
+          <Component Id="Cli" Guid="EFB3899F-B296-4C7F-9D81-C1ED04B7FE24" Win64="yes">
+            <File Id="daw.exe" Source="$(env.DAW_RELEASE)" KeyPath="no" />
+            <RegistryValue Id="InstallDir" Root="HKCU" Key="Software\Headless DAW"
+                           Name="InstallDir" Type="string" Value="[DawDir]" KeyPath="yes" />
+            <RemoveFolder Id="Cleanup" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+    <SetDirectory Id="DawDir" Value="[LocalAppDataFolder]Programs\Headless DAW\" />
+    <Feature Id="Main" Level="1" Title="Sourceform CLI">
+      <ComponentRef Id="Cli" />
+    </Feature>
+    <UI>
+      <TextStyle Id="Normal" FaceName="Segoe UI" Size="9" />
+      <Property Id="DefaultUIFont" Value="Normal" />
+      <Dialog Id="Setup" Width="320" Height="154" Title="[ProductName]">
+        <Control Id="Prompt" Type="Text" X="15" Y="12" Width="290" Height="30"
+                 Text="Install [ProductName] for your Windows account?" />
+        <Control Id="Location" Type="Text" X="15" Y="43" Width="290" Height="37" Text="[DawDir]daw.exe" />
+        <Control Id="PathChoice" Type="CheckBox" Property="DawChecked" CheckBoxValue="1"
+                 X="15" Y="80" Width="290" Height="24" Text="Add the installation folder to my user PATH">
+          <Condition Action="hide">DAW_SAVED</Condition>
+        </Control>
+        <Control Id="SavedChoice" Type="Text" X="15" Y="80" Width="290" Height="24"
+                 Text="Your existing PATH choice and edits will be kept.">
+          <Condition Action="hide">NOT DAW_SAVED</Condition>
+        </Control>
+        <Control Id="Install" Type="PushButton" X="160" Y="118" Width="68" Height="21" Default="yes" Text="Install">
+          <Publish Property="DAW_PATH" Value="0" Order="1">NOT DawChecked</Publish>
+          <Publish Event="EndDialog" Value="Return" Order="2">1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="236" Y="118" Width="68" Height="21" Cancel="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="Exit">1</Publish>
+        </Control>
+      </Dialog>
+      <Dialog Id="Maintenance" Width="320" Height="122" Title="[ProductName]">
+        <Control Id="Prompt" Type="Text" X="15" Y="13" Width="290" Height="54"
+                 Text="Remove [ProductName]? Your songs and samples will be kept." />
+        <Control Id="Cancel" Type="PushButton" X="236" Y="88" Width="68" Height="21"
+                 Default="yes" Cancel="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="Exit">1</Publish>
+        </Control>
+        <Control Id="Remove" Type="PushButton" X="160" Y="88" Width="68" Height="21" Text="Uninstall">
+          <Publish Event="Remove" Value="ALL" Order="1">1</Publish>
+          <Publish Event="EndDialog" Value="Return" Order="2">1</Publish>
+        </Control>
+      </Dialog>
+      <Dialog Id="Complete" Width="320" Height="178" Title="[ProductName]">
+        <Control Id="Prompt" Type="Text" X="15" Y="12" Width="290" Height="22" Text="[ProductName] setup completed." />
+        <Control Id="PathHelp" Type="Text" X="15" Y="35" Width="290" Height="92"
+                 Text="Open a new PowerShell terminal. Run Get-Command daw -All. Only run daw --help if this file is first. If PATH was skipped, another daw was found, or the result differs, use this full path instead: [DawDir]daw.exe">
+          <Condition Action="hide">REMOVE = "ALL"</Condition>
+        </Control>
+        <Control Id="Finish" Type="PushButton" X="236" Y="139" Width="68" Height="21" Default="yes" Cancel="yes" Text="Close">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+      </Dialog>
+      <Dialog Id="FilesInUse" Width="320" Height="184" Title="[ProductName]">
+        <Control Id="Prompt" Type="Text" X="15" Y="12" Width="290" Height="38"
+                 Text="Close the listed applications and retry. Continuing without closing them may require restarting Windows." />
+        <Control Id="Processes" Type="ListBox" Property="FileInUseProcess" X="15" Y="52" Width="290" Height="82" />
+        <Control Id="Retry" Type="PushButton" X="84" Y="148" Width="68" Height="21" Default="yes" Text="Retry">
+          <Publish Event="EndDialog" Value="Retry">1</Publish>
+        </Control>
+        <Control Id="Ignore" Type="PushButton" X="160" Y="148" Width="68" Height="21" Text="Continue">
+          <Publish Event="EndDialog" Value="Ignore">1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="236" Y="148" Width="68" Height="21" Cancel="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="Exit">1</Publish>
+        </Control>
+      </Dialog>
+      <Property Id="ErrorDialog" Value="SetupError" />
+      <!-- Windows Installer selects and positions the buttons for each message. -->
+      <Dialog Id="SetupError" ErrorDialog="yes" Width="320" Height="140" Title="[ProductName]">
+        <Control Id="ErrorText" Type="Text" X="15" Y="12" Width="290" Height="84" TabSkip="no" NoPrefix="yes" Text=" " />
+        <Control Id="A" Type="PushButton" X="126" Y="105" Width="68" Height="21" TabSkip="yes" Text="Abort">
+          <Publish Event="EndDialog" Value="ErrorAbort">1</Publish>
+        </Control>
+        <Control Id="C" Type="PushButton" X="126" Y="105" Width="68" Height="21" TabSkip="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="ErrorCancel">1</Publish>
+        </Control>
+        <Control Id="I" Type="PushButton" X="126" Y="105" Width="68" Height="21" TabSkip="yes" Text="Ignore">
+          <Publish Event="EndDialog" Value="ErrorIgnore">1</Publish>
+        </Control>
+        <Control Id="N" Type="PushButton" X="126" Y="105" Width="68" Height="21" TabSkip="yes" Text="No">
+          <Publish Event="EndDialog" Value="ErrorNo">1</Publish>
+        </Control>
+        <Control Id="O" Type="PushButton" X="126" Y="105" Width="68" Height="21" TabSkip="yes" Text="OK">
+          <Publish Event="EndDialog" Value="ErrorOk">1</Publish>
+        </Control>
+        <Control Id="R" Type="PushButton" X="126" Y="105" Width="68" Height="21" TabSkip="yes" Text="Retry">
+          <Publish Event="EndDialog" Value="ErrorRetry">1</Publish>
+        </Control>
+        <Control Id="Y" Type="PushButton" X="126" Y="105" Width="68" Height="21" TabSkip="yes" Text="Yes">
+          <Publish Event="EndDialog" Value="ErrorYes">1</Publish>
+        </Control>
+      </Dialog>
+      <Dialog Id="SetupCanceled" Width="320" Height="100" Title="[ProductName]">
+        <Control Id="Prompt" Type="Text" X="15" Y="12" Width="290" Height="35" Text="[ProductName] setup was canceled." />
+        <Control Id="Finish" Type="PushButton" X="236" Y="65" Width="68" Height="21" Default="yes" Cancel="yes" Text="Close">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+      </Dialog>
+      <Dialog Id="SetupFailed" Width="320" Height="100" Title="[ProductName]">
+        <Control Id="Prompt" Type="Text" X="15" Y="12" Width="290" Height="35" Text="[ProductName] setup failed. Check the installation log for details." />
+        <Control Id="Finish" Type="PushButton" X="236" Y="65" Width="68" Height="21" Default="yes" Cancel="yes" Text="Close">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+      </Dialog>
+      <InstallUISequence>
+        <Show Dialog="Setup" Sequence="1205">NOT Installed AND NOT REMOVE</Show>
+        <Show Dialog="Maintenance" Sequence="1210">Installed AND NOT REMOVE</Show>
+        <Show Dialog="Complete" OnExit="success" />
+        <Show Dialog="SetupCanceled" OnExit="cancel" />
+        <Show Dialog="SetupFailed" OnExit="error" />
+      </InstallUISequence>
+      <AdminUISequence>
+        <Show Dialog="Complete" OnExit="success" />
+        <Show Dialog="SetupCanceled" OnExit="cancel" />
+        <Show Dialog="SetupFailed" OnExit="error" />
+      </AdminUISequence>
+    </UI>
+  </Product>
+</Wix>

@@ -1,0 +1,33 @@
+[package]
+name = "daw"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+publish = false
+
+[dependencies]
+sourceform-fx-sdk = { path = "../fx-sdk", version = "=0.1.0" }
+toml = "0.5.11"
+serde_json = "=1.0.108"
+zip = { version = "=0.6.6", default-features = false, features = ["deflate"] }
+sha2 = "=0.10.8"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.48.0", optional = true, features = [
+    "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem",
+    "Win32_System_Environment", "Win32_System_Registry",
+    "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+sha2 = "=0.10.8"
+
+[features]
+basic-release = ["dep:windows-sys"]
+voice-runtime-trial = []
+integration-batch = []
+
+[[test]]
+name = "integration_batch"
+path = "integration/suite.rs"
+required-features = ["integration-batch"]

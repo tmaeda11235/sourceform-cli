@@ -1,0 +1,43 @@
+Sourceform CLI 0.1.0 — Windows x64 build
+
+Original portions of Sourceform CLI
+Copyright (c) 2026 tmaeda11235
+
+The application is distributed under AGPL-3.0-or-later. See LICENSE and
+LICENSES.md. The SDK and Cargo dependency notices are provided separately.
+
+This build includes Rust standard library components from Rust 1.70.0
+(90c541806). Copyrights are retained by the respective Rust contributors.
+See rust-1.70.0/COPYRIGHT, LICENSE-MIT and LICENSE-APACHE for the applicable
+terms, exceptions and third-party notices.
+
+Windows x64 GNU basic-release, CLI 0.1.0, MSI 0.1.2.
+daw.exe SHA-256: @daw.exe@
+MSI SHA-256: @MSI@
+Corresponding source for this release, including build instructions
+and the Cargo lockfile for this Windows x64 target, is available at
+https://github.com/tmaeda11235/sourceform-cli/tree/@revision@
+
+The windows_x86_64_gnu 0.48.5 crate supplies lib/libwindows.0.48.5.a.
+The following links refer to the Microsoft windows-rs source revision
+recorded in that crate.
+
+Generator
+https://github.com/microsoft/windows-rs/tree/b769fa7570f8eeaede0ed1995a7dbe1e9591a35b/crates/tools/gnu
+
+Default Windows metadata
+https://github.com/microsoft/windows-rs/tree/b769fa7570f8eeaede0ed1995a7dbe1e9591a35b/crates/libs/bindgen/default
+
+Compatibility metadata
+https://github.com/microsoft/windows-rs/blob/b769fa7570f8eeaede0ed1995a7dbe1e9591a35b/crates/tools/lib/Windows.Win32.49.winmd
+
+Import library
+https://github.com/microsoft/windows-rs/blob/b769fa7570f8eeaede0ed1995a7dbe1e9591a35b/crates/targets/x86_64_gnu/lib/libwindows.0.48.5.a
+
+Import library SHA-256: 7fd6c3f76f684bd6fda675b9fe190e0719e99d757c45fdf4a36c11105cd9c9b3
+
+The GNU toolchain includes the MinGW-w64 linker. See mingw-w64/COPYING
+and mingw-w64/COPYING.MinGW-w64-runtime.txt. Notices as supplied by
+the Rust toolchain mirror are also in mingw-w64/toolchain/.
+See gcc-12.2.0/COPYING3 and gcc-12.2.0/COPYING.RUNTIME for the GCC
+runtime terms. Windows supplies msvcrt.dll. No system DLL is included.

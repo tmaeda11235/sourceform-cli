@@ -1,0 +1,9 @@
+[package]
+name = "sourceform-fx-sdk"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+license = "MIT"
+description = "Single-request and streaming stereo FX protocol for Sourceform CLI"
+publish = ["crates-io"]
+include = ["src/lib.rs", "src/stream.rs", "Cargo.toml", "LICENSE-MIT"]

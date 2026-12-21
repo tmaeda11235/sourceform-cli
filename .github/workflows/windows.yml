@@ -1,0 +1,67 @@
+name: Windows GNU basic release
+
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'tmaeda11235/sourceform-cli' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Require the GNU source snapshot
+        run: |
+          if ((& ./tools/windows/release_path.ps1).Target -ne 'x86_64-pc-windows-gnu' -or
+              !(Test-Path './THIRD-PARTY-NOTICES/README.txt') -or
+              (Test-Path './planning') -or (Test-Path './vendor')) {
+            throw 'This workflow is for the GNU release snapshot only.'
+          }
+
+      - name: Prepare fixed build tools
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'sourceform-tools'
+          New-Item -Type Directory -Path $tools | Out-Null
+          foreach ($target in 'gnu', 'msvc') {
+            rustup toolchain install "1.70.0-x86_64-pc-windows-$target" --profile minimal --no-self-update
+            if ($LASTEXITCODE) { throw "Rust setup failed for $target" }
+          }
+          # Only cargo-wix uses the MSVC host. The product is built with the GNU linker.
+          cargo +1.70.0-x86_64-pc-windows-msvc install cargo-wix --version '=0.3.8' --locked --debug --root $tools
+          if ($LASTEXITCODE) { throw 'cargo-wix setup failed' }
+          $zip = Join-Path $tools 'wix314-binaries.zip'
+          Invoke-WebRequest -Uri 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip).Hash -ne '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31') {
+            throw 'WiX 3.14.1 archive mismatch.'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath "$tools/wix314"
+
+      - name: Build MSI, verify the embedded CLI and prepare notices
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'sourceform-tools'
+          $out = Join-Path $env:RUNNER_TEMP 'sourceform-output'
+          $gnu = rustc +1.70.0-x86_64-pc-windows-gnu --print sysroot
+          if ($LASTEXITCODE) { throw 'GNU sysroot unavailable.' }
+          & ./tools/windows/ci/build.ps1 -GnuRoot $gnu -CargoWix "$tools/bin/cargo-wix.exe" -WixBin "$tools/wix314" -Output $out -Revision $env:GITHUB_SHA
+          "### SHA-256 for $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          Get-Content "$out/artifacts/SHA256SUMS.txt" | ForEach-Object { "    $_" } >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Save the verified pair and checksums
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Sourceform-CLI-Windows-x64-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/sourceform-output/artifacts/Sourceform-CLI-x64.msi
+            ${{ runner.temp }}/sourceform-output/artifacts/Sourceform-CLI-0.1.0-notices.zip
+            ${{ runner.temp }}/sourceform-output/artifacts/SHA256SUMS.txt
