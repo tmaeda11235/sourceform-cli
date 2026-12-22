@@ -51,14 +51,9 @@ $windows = Join-Path $root 'tools/windows'
 $gnu = (Resolve-Path -LiteralPath $GnuRoot).Path
 $CargoWix = (Resolve-Path -LiteralPath $CargoWix).Path
 $WixBin = (Resolve-Path -LiteralPath $WixBin).Path
-# A checkout of the private development tree does not contain these release inputs.
 if ((& "$windows/release_path.ps1").Target -ne 'x86_64-pc-windows-gnu' -or
-    !(Test-Path "$root/licenses/THIRD-PARTY-NOTICES/README.txt") -or
     (Test-Path "$root/vendor") -or (Test-Path "$root/.cargo/config.toml")) {
     throw 'Expected the GNU source-only release snapshot.'
-}
-if ((Get-FileHash "$root/Cargo.lock").Hash -ne '40BE9F8D11416615D0A40E6D5B9DC655342262245287A35965E9F024134FB9A5') {
-    throw 'Review dependency notices before accepting a changed Cargo.lock.'
 }
 $out = (New-Item -ItemType Directory -Path $Output).FullName
 if ($out.Contains(',')) { throw 'The GNU linker map path cannot contain commas.' }
@@ -92,7 +87,7 @@ try {
     & "$PSScriptRoot/build_release.ps1" -GnuRoot $gnu -TargetDir $out -DependencyHome $deps -VoiceRuntime "$voice/runtime"
     $binary = (& "$windows/release_path.ps1").Binary
     $notices = Join-Path $out 'LICENSES.txt'
-    & "$PSScriptRoot/notices.ps1" -Revision $Revision -Binary $binary -Output $notices -VoiceBuild $voice
+    & "$PSScriptRoot/notices.ps1" -GnuRoot $gnu -Revision $Revision -Binary $binary -Output $notices -VoiceBuild $voice
     & "$windows/build_installer.ps1" -Notices $notices -CargoWix $CargoWix -WixBin $WixBin -OutputDirectory "$out/packaged" -VoiceRuntime "$voice/runtime" @model
 } finally {
     Pop-Location

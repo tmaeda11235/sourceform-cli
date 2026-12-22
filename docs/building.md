@@ -81,4 +81,6 @@ if ($model) { $options.VoiceModel = (Resolve-Path -LiteralPath $model).Path }
 Get-ChildItem "$work/output/artifacts"
 ```
 
+MSI の作成時に、`Cargo.lock` に従って取得した依存パッケージ、歌声用ライブラリ、ツールチェーンとその配布元からライセンスを集め、`LICENSES.txt` として同梱します。配布元から取得できない場合は、ネット接続を確認して新しい作業先で再実行してください。
+
 成功すると `Sourceform-CLI-x64.msi` と `SHA256SUMS.txt` ができます。ビルド時に展開した本体で初曲を書き出します。自動でインストールや公開は行いません。照合値はビルドごとに変わることがあるため、[導入ガイド](installation.md)の PowerShell で同じ出力先の 2 ファイルを照合します。ガイド記載の固定値は配布済み RC2 専用です。ログとリンクマップにはローカルパスが含まれるため、共有しないでください。

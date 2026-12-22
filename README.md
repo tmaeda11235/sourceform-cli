@@ -43,6 +43,6 @@ $daw = Join-Path $env:LOCALAPPDATA 'Programs\Headless DAW\daw.exe'
 ## ライセンスと権利表示
 
 - 本体の独自部分は GNU Affero General Public License 第 3 版以降（[AGPL-3.0-or-later](LICENSE)）です。Copyright (c) 2026 tmaeda11235
-- 本体が使う [sourceform-fx-sdk 0.1.0](https://crates.io/crates/sourceform-fx-sdk/0.1.0) は [MIT](licenses/THIRD-PARTY-NOTICES/sourceform-fx-sdk-0.1.0/LICENSE-MIT) です。Copyright (c) 2026 tmaeda11235
+- 本体が使う [sourceform-fx-sdk 0.1.0](https://crates.io/crates/sourceform-fx-sdk/0.1.0) は [MIT](https://github.com/tmaeda11235/sourceform-fx-sdk/blob/fdf2237b8849144482cd28c7b9a676065be16a41/LICENSE-MIT) です。Copyright (c) 2026 tmaeda11235
 - [作例 3 曲](examples/README.md)の楽曲・歌詞・譜面は [CC0 1.0](examples/LICENSE.txt) です。歌声モデルには[別の利用条件](docs/vocals.md#モデルの利用条件)があります。
-- Windows x64 基本版が使う [Cargo の依存パッケージ](licenses/THIRD-PARTY-NOTICES/README.txt)には、それぞれのライセンスが適用されます。[Rust](licenses/rust-1.70.0/)、[MinGW-w64](licenses/mingw-w64/)、[GCC ランタイムの例外条項](licenses/gcc-12.2.0/COPYING.RUNTIME)も参照してください。
+- Windows x64 版の依存パッケージにはそれぞれのライセンスが適用されます。依存パッケージや Rust、MinGW-w64、GCC ランタイムの権利表示は、[インストール](docs/installation.md)先の `LICENSES.txt` で確認できます。
