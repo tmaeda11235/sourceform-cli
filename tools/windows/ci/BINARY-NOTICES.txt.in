@@ -8,7 +8,7 @@ LICENSES.md. SDK and dependency notices follow in this file.
 
 This build includes Rust standard library components from Rust 1.70.0
 (90c541806). Copyrights are retained by the respective Rust contributors.
-See rust-1.70.0/COPYRIGHT, LICENSE-MIT and LICENSE-APACHE for the applicable
+See licenses/rust-1.70.0/COPYRIGHT, LICENSE-MIT and LICENSE-APACHE for the applicable
 terms, exceptions and third-party notices.
 
 Windows x64 GNU basic-release, CLI 0.1.0, MSI 0.1.3.
@@ -35,10 +35,10 @@ https://github.com/microsoft/windows-rs/blob/b769fa7570f8eeaede0ed1995a7dbe1e959
 
 Import library SHA-256: 7fd6c3f76f684bd6fda675b9fe190e0719e99d757c45fdf4a36c11105cd9c9b3
 
-The GNU toolchain includes the MinGW-w64 linker. See mingw-w64/COPYING
-and mingw-w64/COPYING.MinGW-w64-runtime.txt. Notices as supplied by
-the Rust toolchain mirror are also in mingw-w64/toolchain/.
-See gcc-12.2.0/COPYING3 and gcc-12.2.0/COPYING.RUNTIME for the GCC
+The GNU toolchain includes the MinGW-w64 linker. See licenses/mingw-w64/COPYING
+and licenses/mingw-w64/COPYING.MinGW-w64-runtime.txt. Notices as supplied by
+the Rust toolchain mirror are also in licenses/mingw-w64/toolchain/.
+See licenses/gcc-12.2.0/COPYING3 and licenses/gcc-12.2.0/COPYING.RUNTIME for the GCC
 runtime terms. Windows supplies msvcrt.dll. No system DLL is included.
 
 Optional singing voice model (Canon v1, 664c780)

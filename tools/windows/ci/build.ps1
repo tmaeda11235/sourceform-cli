@@ -53,7 +53,7 @@ $CargoWix = (Resolve-Path -LiteralPath $CargoWix).Path
 $WixBin = (Resolve-Path -LiteralPath $WixBin).Path
 # A checkout of the private development tree does not contain these release inputs.
 if ((& "$windows/release_path.ps1").Target -ne 'x86_64-pc-windows-gnu' -or
-    !(Test-Path "$root/THIRD-PARTY-NOTICES/README.txt") -or
+    !(Test-Path "$root/licenses/THIRD-PARTY-NOTICES/README.txt") -or
     (Test-Path "$root/vendor") -or (Test-Path "$root/rust/.cargo/config.toml")) {
     throw 'Expected the GNU source-only release snapshot.'
 }

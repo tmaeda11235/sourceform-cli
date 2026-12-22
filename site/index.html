@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>薄暮の水路を聴く ・ Sourceform CLI</title>
+  <meta name="description" content="Sourceform CLI の内蔵楽器で作ったインスト曲「薄暮の水路」を試聴し、元の譜面を開けます。">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f7f5ef; color: #20243e; font-family: system-ui, sans-serif }
+    header, main { width: min(88%, 1080px); margin: auto }
+    header, .brand, nav { display: flex; align-items: center }
+    header { justify-content: space-between; padding: 24px 0; border-bottom: 1px solid #20243e35 }
+    .brand { gap: 10px; font-size: 20px; font-weight: 700; letter-spacing: -.04em }
+    a { color: inherit; text-underline-offset: .3em; padding: 12px 0 }
+    a:hover { color: #a03a24 }
+    main { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8%; padding: clamp(48px, 10vh, 130px) 0 }
+    .cover { width: 100%; box-shadow: 0 18px 35px -15px #23245270 }
+    small { letter-spacing: .15em; color: #9b3925; font-weight: 700 }
+    h1 { font-family: "Yu Mincho", "Hiragino Mincho ProN", serif; font-size: clamp(42px, 5vw, 72px); margin: 12px 0; letter-spacing: .07em }
+    p { line-height: 1.9; margin: 0; text-wrap: pretty }
+    audio { display: block; width: 100%; margin: 28px 0 4px; border-radius: 40px; color-scheme: dark; background: #20243e }
+    .wav { display: inline-block; font-size: 14px }
+    nav { margin-top: 24px; gap: 12px 24px; flex-wrap: wrap }
+    .score { padding: 14px 24px; background: #20243e; color: white; text-decoration: none; border-radius: 6px }
+    .score:hover { background: #44497c; color: white }
+    @media (max-width: 810px) {
+      header { padding: 10px 0; font-size: 14px }
+      .brand { font-size: 17px; gap: 6px }
+      main { width: min(88%, 480px); grid-template-columns: 100%; gap: 24px; padding: 26px 0 }
+      .cover { width: min(100%, 38svh); justify-self: center }
+      h1 { margin: 6px 0; font-size: 38px }
+      p, nav { font-size: 15px }
+      audio, nav { margin-top: 16px }
+      nav { gap: 0 14px }
+      .score { padding: 12px 14px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">
+      <svg width="28" height="30" viewBox="0 0 28 30" aria-hidden="true">
+        <path stroke="currentColor" stroke-width="3.6" stroke-linecap="round" d="M2 12v6m6-11v16M14 2v26m6-19v12m6-9v6"/>
+      </svg>
+      Sourceform CLI
+    </span>
+    <a href="https://github.com/tmaeda11235/sourceform-cli#readme">README ↗</a>
+  </header>
+  <main>
+    <svg class="cover" viewBox="0 0 480 480" aria-hidden="true">
+      <defs>
+        <linearGradient id="dusk" x2="0" y2="1">
+          <stop stop-color="#282958"/><stop offset=".35" stop-color="#8575ac"/>
+          <stop offset=".57" stop-color="#fea38a"/><stop offset=".62" stop-color="#ffd19b"/>
+          <stop offset=".65" stop-color="#cc8391"/><stop offset=".8" stop-color="#584f8b"/>
+          <stop offset="1" stop-color="#1d264e"/>
+        </linearGradient>
+        <path id="house" d="M0 0v-74h13v-9h12v9h16V0z"/>
+        <path id="windows" stroke="#ffce92" stroke-width="6" d="M8-60h4m13 0h8M15-42h7M8-24h5m13 0h8"/>
+      </defs>
+      <path fill="url(#dusk)" d="M0 0h480v480H0z"/>
+      <g fill="#f6decf">
+        <circle cx="252" cy="48" r="1.5"/><circle cx="71" cy="97" r="1"/>
+        <circle cx="388" cy="92" r="1.8"/><circle cx="201" cy="136" r="1.2"/>
+        <circle cx="142" cy="32" r="1"/><circle cx="166" cy="72" r="1.6"/>
+      </g>
+      <circle fill="#ffde9e" cx="286" cy="230" r="47"/>
+      <path fill="#ffb097" d="M123 226l163-3-77 5zm184-22 173-13v9zm-68 47 213-6-94 6zM0 168l157 9L0 176z"/>
+      <path fill="#676090" d="M0 257l119-31 40 12 28 15 69 19 104-21 120-29v74H0z"/>
+      <g fill="#363660">
+        <use href="#house" transform="translate(155 300) scale(.72)"/><use href="#house" x="117" y="300"/>
+        <use href="#house" x="340" y="300"/><use href="#house" x="371" y="274"/>
+        <path d="M0 279h480v16H0z"/>
+      </g>
+      <path fill="#ffc49a" d="M191 298a48 12 0 0 1 96 0z"/>
+      <path fill="#ffd093" d="M192 299h118l-95 4zm61 6h77l-48 3zm-42 7h101l-43 4zm57 8h62l-42 3zm-58 7h81l-18 3zm37 7h83l-52 5zm-30 12h80l-34 3zm36 10h81l-53 3zm-58 13h81l-33 3zm57 13h45l-33 4z"/>
+      <g fill="#20254d">
+        <path d="M0 145h45v53h51v63h43v38l63 7L0 399zm480 23h-56v62h-27v28h-82v42l-23 1 188 73z"/>
+        <use href="#windows" x="4" y="228"/><use href="#windows" x="51" y="272"/>
+        <use href="#windows" x="429" y="243"/><use href="#windows" x="429" y="308"/>
+        <path stroke="#20254d" stroke-width="4" fill="none" d="M105 301V162h22v14m260 137V196h-18v13"/>
+      </g>
+      <path stroke="#ffe6a1" stroke-width="9" d="M127 173v11m242 22v10"/>
+      <path stroke="#ada2ce" stroke-width="2" d="M6 409h113m-70 20h30m273-49h52m-60 33h117m-192 16h86m-212 23h59"/>
+      <path stroke="#ffae86" stroke-width="3" d="M84 370h41m-12-8h35m221-19h38m-14 11h39m-46 8h16m-293 19h8"/>
+    </svg>
+    <section>
+      <small>試聴　/　インストゥルメンタル</small>
+      <h1>薄暮の水路</h1>
+      <p>低く刻むベースに、鍵盤の澄んだ旋律が重なります。Sourceform CLI の内蔵楽器で作った一曲です。</p>
+      <audio controls preload="metadata" aria-label="薄暮の水路" src="twilight.wav"></audio>
+      <a class="wav" href="twilight.wav">WAV を直接開く</a>
+      <nav aria-label="この曲を作る">
+        <a class="score" href="https://github.com/tmaeda11235/sourceform-cli/blob/main/examples/twilight/song.toml">譜面を見る ↗</a>
+        <a href="https://github.com/tmaeda11235/sourceform-cli/releases/tag/v0.1.3-rc.2">Windows x64 版 RC2 ↗</a>
+      </nav>
+    </section>
+  </main>
+</body>
+</html>

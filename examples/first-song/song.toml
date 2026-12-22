@@ -1,0 +1,27 @@
+# generator.keys 1.0.0, seed = 0
+[project]
+bpm = 120
+order = ["A", "B"]
+
+[tracks.Keys]
+db = -9
+
+[patterns.call]
+voice = "keys"
+step = 0.5
+velocity = 92
+notes = "F3 - C4 E4 . A3 C4 -"
+
+[patterns.answer]
+voice = "keys"
+step = 0.5
+velocity = 80
+notes = "C3 E3 G3 - . B3 G3 -"
+
+[sections.A]
+bars = 1
+parts = { Keys = ["call"] }
+
+[sections.B]
+bars = 1
+parts = { Keys = ["answer"] }

@@ -24,7 +24,7 @@ jobs:
       - name: Require the GNU source snapshot
         run: |
           if ((& ./tools/windows/release_path.ps1).Target -ne 'x86_64-pc-windows-gnu' -or
-              !(Test-Path './THIRD-PARTY-NOTICES/README.txt') -or
+              !(Test-Path './licenses/THIRD-PARTY-NOTICES/README.txt') -or
               (Test-Path './planning') -or (Test-Path './vendor')) {
             throw 'This workflow is for the GNU release snapshot only.'
           }
@@ -39,14 +39,42 @@ jobs:
           rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rustfmt,clippy --no-self-update
           $gnu = rustc --print sysroot
           $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$gnu/lib/rustlib/x86_64-pc-windows-gnu/bin/self-contained/x86_64-w64-mingw32-gcc.exe"
-          # The public snapshot omits private integration targets and unit test fixtures.
-          rustfmt --edition 2021 --check src/lib.rs src/main.rs build.rs
+          rustfmt --edition 2021 --check src/lib.rs src/main.rs build.rs tests/first_song.rs
           cargo fmt --manifest-path ../fx-sdk/Cargo.toml --check
           cargo clippy --locked --features basic-release --lib --bins -- -D warnings
           cargo clippy --manifest-path ../fx-sdk/Cargo.toml --locked --all-targets -- -D warnings
           cargo test --manifest-path ../fx-sdk/Cargo.toml --locked
+          cargo test --locked --features basic-release --test first_song
           cargo build --locked --features basic-release --bin daw
           & ../tools/windows/ci/build.ps1 -SmokeOnly -Binary ./target/debug/daw.exe
+
+      - name: Render Twilight with the checked CLI
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $song = & ./rust/target/debug/daw.exe score build examples/twilight/song.toml --format wav
+          if ($LASTEXITCODE) { throw 'Twilight render failed.' }
+          $site = (New-Item -ItemType Directory "$env:RUNNER_TEMP/pages").FullName
+          Copy-Item -LiteralPath site/index.html -Destination "$site/index.html"
+          Copy-Item -LiteralPath "$song/mix.wav" -Destination "$site/twilight.wav"
+
+      - name: Upload the listening page and WAV
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/pages
+
+  pages:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency: github-pages
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   canon:
     if: github.repository == 'tmaeda11235/sourceform-cli' && github.event_name == 'release' && github.event.action == 'published'
@@ -64,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test -f THIRD-PARTY-NOTICES/README.txt
+          test -f licenses/THIRD-PARTY-NOTICES/README.txt
           test ! -e planning
           python3 -m pip install --target "$RUNNER_TEMP/uv" --no-deps uv==0.9.20
           export PATH="$RUNNER_TEMP/uv/bin:$PATH"
@@ -127,7 +155,7 @@ jobs:
         run: |
           if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Unexpected checkout.' }
           if ((& ./tools/windows/release_path.ps1).Target -ne 'x86_64-pc-windows-gnu' -or
-              !(Test-Path './THIRD-PARTY-NOTICES/README.txt') -or
+              !(Test-Path './licenses/THIRD-PARTY-NOTICES/README.txt') -or
               (Test-Path './planning') -or (Test-Path './vendor')) {
             throw 'This workflow is for the GNU release snapshot only.'
           }

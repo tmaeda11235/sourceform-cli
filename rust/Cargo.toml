@@ -28,9 +28,3 @@ sha2 = "=0.10.8"
 [features]
 basic-release = []
 voice-runtime-trial = []
-integration-batch = []
-
-[[test]]
-name = "integration_batch"
-path = "integration/suite.rs"
-required-features = ["integration-batch"]
