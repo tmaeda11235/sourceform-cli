@@ -7,9 +7,9 @@ Sourceform CLI is distributed under the GNU Affero General Public License,
 version 3 or (at your option) any later version (AGPL-3.0-or-later).
 See LICENSE below for the unmodified version 3 license text.
 
-The CLI uses sourceform-fx-sdk 0.1.0 under the MIT license.
+The CLI uses sourceform-fx-sdk under the MIT license.
 Copyright (c) 2026 tmaeda11235
-See licenses/THIRD-PARTY-NOTICES/sourceform-fx-sdk-0.1.0/LICENSE-MIT below.
+See the sourceform-fx-sdk entry below for the version and license text.
 The Cargo dependencies listed in licenses/THIRD-PARTY-NOTICES/README.txt
 are subject to their respective licenses.
 
