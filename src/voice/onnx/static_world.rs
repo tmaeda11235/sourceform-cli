@@ -23,8 +23,7 @@ type StaticProbe = unsafe extern "C" fn(
     *mut u8,
     usize,
 ) -> i32;
-pub(super) const REPORT_SHA256: &str =
-    "6e296326d7d9f570328296ef9e324fd74b0a6ada30280239e5199dd36163d6fc";
+pub(super) const REPORT_SHA256: &str = env!("CANON_REPORT_SHA256");
 pub(super) const PROFILE: &str = include_str!("../canon_profile.json");
 
 fn verify(bytes: &[u8], expected: &str, name: &str) -> Result<()> {
@@ -37,7 +36,9 @@ fn verify(bytes: &[u8], expected: &str, name: &str) -> Result<()> {
 }
 
 fn check(report: &Value) -> Result<Value> {
-    let profile: Value = serde_json::from_str(PROFILE).map_err(crate::voice::json_error)?;
+    let mut profile: Value = serde_json::from_str(PROFILE).map_err(crate::voice::json_error)?;
+    // The report cannot include its own digest in its configuration.
+    profile.as_object_mut().unwrap().remove("report_sha256");
     for (key, want) in [
         ("configuration", &profile),
         ("graph_sha256", &profile["graph_sha256"]),
@@ -412,9 +413,18 @@ mod tests {
     }
     #[test]
     fn reject_changed_columns_and_noise() {
-        let profile: Value = serde_json::from_str(PROFILE).unwrap();
+        let mut profile: Value = serde_json::from_str(PROFILE).unwrap();
+        assert_eq!(profile["report_sha256"], REPORT_SHA256);
+        assert_eq!(
+            profile["model_sha256"]["qst.hed"],
+            env!("ETK_QUESTIONS_SHA256")
+        );
+        profile.as_object_mut().unwrap().remove("report_sha256");
         let report = serde_json::json!({"configuration":profile,"graph_sha256":profile["graph_sha256"],"noise_sha256":profile["noise_sha256"],"local_only":true,"reference_match":false,"opset":17});
         check(&report).unwrap();
+        let mut changed = report.clone();
+        changed["configuration"]["report_sha256"] = REPORT_SHA256.into();
+        assert!(check(&changed).is_err());
         let mut changed = report.clone();
         changed["configuration"]["acoustic"]["streams"]
             .as_array_mut()

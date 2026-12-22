@@ -180,9 +180,7 @@ pub(super) fn load(layout: Layout, root: &Path, labels: &[(String, u64, u64)]) -
     let table = packages::read(&root.join("model/qst.hed"), 1 << 20)?;
     if layout.width == ETK.width {
         use sha2::{Digest, Sha256};
-        if format!("{:x}", Sha256::digest(&table))
-            != "4032badd9b14337ae38e0cdb7cdbe6e974a3c0707a1f20b7f75967df6314b2d2"
-        {
+        if format!("{:x}", Sha256::digest(&table)) != env!("ETK_QUESTIONS_SHA256") {
             return Err(Error::invalid("expected ETK v2.0.0 questions"));
         }
     }

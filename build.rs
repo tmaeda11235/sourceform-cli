@@ -26,6 +26,17 @@ fn sources(hash: &mut Sha256, path: &Path) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
+    let profile: serde_json::Value =
+        serde_json::from_slice(include_bytes!("src/voice/canon_profile.json")).unwrap();
+    for (name, pin) in [
+        ("CANON_REPORT_SHA256", &profile["report_sha256"]),
+        ("ETK_QUESTIONS_SHA256", &profile["model_sha256"]["qst.hed"]),
+    ] {
+        let value = pin.as_str().expect("missing Canon profile checksum");
+        assert!(value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()));
+        println!("cargo:rustc-env={name}={value}");
+    }
+
     let mut hash = Sha256::new();
     for path in ["Cargo.toml", "Cargo.lock", "build.rs", "src"] {
         println!("cargo:rerun-if-changed={path}");

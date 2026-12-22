@@ -83,7 +83,7 @@ if ($Wix) {
         Assert-MsiValue 'SELECT `DefaultDir` FROM `Directory` WHERE `Directory` = ''CanonDir'' AND `Directory_Parent` = ''DawDir''' 'CANON|canon-664c780'
         # Match the runtime package layout, excluding training-only inputs.
         $profileData = Get-Content -LiteralPath "$PSScriptRoot/../../src/voice/canon_profile.json" -Raw | ConvertFrom-Json -AsHashtable
-        $canon['graphs/report.json'] = '6e296326d7d9f570328296ef9e324fd74b0a6ada30280239e5199dd36163d6fc'
+        $canon['graphs/report.json'] = $profileData.report_sha256
         foreach ($key in $profileData.graph_sha256.Keys) {
             $canon["graphs/$key.onnx"] = $profileData.graph_sha256[$key]
         }
