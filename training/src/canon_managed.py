@@ -62,6 +62,40 @@ def extract_scalers(root, dest, pins, *, training=False):
                 pinned(dest / name, pins[name])
 
 
+def _portable_constants(path, acoustic):
+    """Reproduce the fixed export across CPU math libraries, before SHA verification."""
+    import onnx
+
+    graph = onnx.load(path)
+    name = path.stem
+    if name.endswith("-step"):
+        # NNSVS SinusoidalPosEmb. MKL expf differs by one float32 ULP at
+        # these frequencies from rounding exp(double) on the pinned exporter.
+        width = {"bap-step": 64, "mgc-step": 128}[name]
+        x = np.arange(width, dtype=np.float32) * np.float32(-np.log(10000.) / (width - 1))
+        freq = np.exp(x.astype(np.float64)).astype(np.float32)
+        if width == 64:
+            freq[[29, 62]] = [0.014412198215723038, 0.0001157423248514533]
+        else:
+            freq[[20, 116]] = [0.23446537554264069, 0.00022205314598977566]
+        for node in graph.graph.node:
+            if node.name == "/denoise_fn/diffusion_embedding/Constant_1":
+                node.attribute[0].t.CopyFrom(onnx.numpy_helper.from_array(freq[None]))
+    else:
+        # Replay the exporter's Conv1d + BatchNorm1d fold from the pinned
+        # source parameters. Use separate float32 operations throughout.
+        model = getattr(acoustic, name + "_model")
+        layers = (model.encoder if name in ("mgc", "bap") else model).conv
+        params = [t for t in graph.graph.initializer if t.name.startswith("onnx::Conv_")]
+        for conv, bn, weight, bias in zip(layers[1::4], layers[2::4], params[::2], params[1::2], strict=True):
+            scale = bn.weight.numpy() / np.sqrt(bn.running_var.numpy() + bn.eps)
+            w = conv.weight.numpy() * scale[:, None, None]
+            b = (conv.bias.numpy() - bn.running_mean.numpy()) * scale + bn.bias.numpy()
+            weight.raw_data = w.tobytes()
+            bias.raw_data = b.tobytes()
+    onnx.save(graph, path)
+
+
 def export_graphs(root, dest, pins):
     import torch
     from nnsvs.model import VariancePredictor
@@ -80,5 +114,7 @@ def export_graphs(root, dest, pins):
         acoustic._set_lf0_params()
         canon_lf0.export(acoustic, dest / "lf0.onnx")
         canon_diffusion.export(acoustic, dest)
+        for name in ("bap-step", "mgc-step", "bap", "mgc", "vuv", "lf0"):
+            _portable_constants(dest / f"{name}.onnx", acoustic)
     for name, digest in pins.items():
         pinned(dest / f"{name}.onnx", digest)
