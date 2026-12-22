@@ -54,10 +54,10 @@ $WixBin = (Resolve-Path -LiteralPath $WixBin).Path
 # A checkout of the private development tree does not contain these release inputs.
 if ((& "$windows/release_path.ps1").Target -ne 'x86_64-pc-windows-gnu' -or
     !(Test-Path "$root/licenses/THIRD-PARTY-NOTICES/README.txt") -or
-    (Test-Path "$root/vendor") -or (Test-Path "$root/rust/.cargo/config.toml")) {
+    (Test-Path "$root/vendor") -or (Test-Path "$root/.cargo/config.toml")) {
     throw 'Expected the GNU source-only release snapshot.'
 }
-if ((Get-FileHash "$root/rust/Cargo.lock").Hash -ne 'D3761D52F0BFB504FD36A654090D3C4AEE36418A84A246B6EDB51E65E98C77EF') {
+if ((Get-FileHash "$root/Cargo.lock").Hash -ne '40BE9F8D11416615D0A40E6D5B9DC655342262245287A35965E9F024134FB9A5') {
     throw 'Review dependency notices before accepting a changed Cargo.lock.'
 }
 $out = (New-Item -ItemType Directory -Path $Output).FullName
@@ -84,7 +84,7 @@ $env:CARGO_HOME = $deps
 $env:CARGO = Join-Path $gnu 'bin/cargo.exe'
 $env:RUSTC = Join-Path $gnu 'bin/rustc.exe'
 $env:CARGO_TARGET_DIR = $out
-Push-Location "$root/rust"
+Push-Location $root
 try {
     & $env:CARGO fetch --locked --target x86_64-pc-windows-gnu
     if ($LASTEXITCODE) { throw 'Cargo.lock dependency fetch failed.' }

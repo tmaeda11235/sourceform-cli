@@ -3,11 +3,11 @@ Sourceform CLI 0.1.0 - Rust third-party package notices
 Scope: basic-release feature, x86_64-pc-windows-gnu.
 Normal dependencies are listed conservatively, regardless of linker elimination.
 Build-only packages are listed separately. Each directory preserves the license
-files from the package archive verified against rust/Cargo.lock. The license
+files from the package archive verified against Cargo.lock. The license
 expression is copied from the crate manifest. Alternatives remain alternatives.
-The local sourceform-fx-sdk package has its own notice. This list covers Cargo
-registry dependencies only. It does not cover the Rust toolchain, platform
-runtime, installer, optional models or other separately supplied components.
+This list covers Cargo registry dependencies only. It does not cover the Rust
+toolchain, platform runtime, installer, optional models or other separately
+supplied components.
 
 adler2-2.0.1 (normal)
 Declared license: 0BSD OR MIT OR Apache-2.0
@@ -110,6 +110,12 @@ Declared license: MIT
 Source: https://crates.io/crates/simd-adler32/0.3.10
 Archive SHA-256: 3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea
 Files in simd-adler32-0.3.10/: LICENSE.md
+
+sourceform-fx-sdk-0.1.0 (normal)
+Declared license: MIT
+Source: https://crates.io/crates/sourceform-fx-sdk/0.1.0
+Archive SHA-256: a03d8f2067998e48a5fde20e3edc451a6a76145a2acf5fbe068a1236299bd6dd
+Files in sourceform-fx-sdk-0.1.0/: LICENSE-MIT
 
 toml-0.5.11 (normal)
 Declared license: MIT/Apache-2.0

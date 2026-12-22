@@ -52,7 +52,7 @@ try {
     $env:DAW_RELEASE = $exe.FullName
     $env:DAW_NOTICES = $license.FullName
     $env:CARGO_TARGET_DIR = $work
-    & $CargoWix wix --no-build --nocapture -b $WixBin -I "$PSScriptRoot/sourceform.wxs" -o $msi "$PSScriptRoot/../../rust/Cargo.toml" | Out-Host
+    & $CargoWix wix --no-build --nocapture -b $WixBin -I "$PSScriptRoot/sourceform.wxs" -o $msi "$PSScriptRoot/../../Cargo.toml" | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'cargo-wix failed.' }
 } finally {
     $env:DAW_VOICE_MODEL = $previousModel

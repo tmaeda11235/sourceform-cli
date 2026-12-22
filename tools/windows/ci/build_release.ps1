@@ -25,7 +25,7 @@ $homeDir=(Resolve-Path -LiteralPath $DependencyHome).Path
 $tmp=(New-Item -Type Directory -Path "$out/tmp").FullName
 $build=[Diagnostics.ProcessStartInfo]::new($cargo)
 $build.UseShellExecute=$false
-$build.WorkingDirectory=Join-Path $root 'rust'
+$build.WorkingDirectory=$root
 foreach ($key in @($build.Environment.Keys)) {
     if ($key -like 'CARGO_*' -or $key -in 'RUSTFLAGS','RUSTC_WRAPPER','RUSTC_WORKSPACE_WRAPPER','RUSTDOCFLAGS','LIB','LIBPATH','INCLUDE'){
         [void]$build.Environment.Remove($key)
