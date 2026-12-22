@@ -35,7 +35,7 @@ $daw = Join-Path $env:LOCALAPPDATA 'Programs\Headless DAW\daw.exe'
 
 - [薄暮の水路](examples/twilight/song.toml)で、旋律、裏拍の和音、ベース、ドラムが重なる 16 小節を読み解く。
 - [「藍の色」を歌わせる](docs/vocals.md)手順で、歌詞と音符から歌声の WAV を作る。
-- [外部 FX と楽器を使う](docs/fx.md)か、[Rust SDK と作例](https://github.com/tmaeda11235/sourceform-fx-sdk)で自作する。
+- [曲に外部 FX をかける](docs/fx.md)か、[Rust SDK と作例](https://github.com/tmaeda11235/sourceform-fx-sdk)で自作する。
 - [自分の録音で歌声モデルを追加学習する](https://github.com/tmaeda11235/sourceform-training)。
 
 [ソースからビルド](docs/building.md) · [ライセンスと権利表示](LICENSES.md)（本体 AGPL-3.0-or-later）

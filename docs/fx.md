@@ -8,4 +8,4 @@
 - `pkg add` で導入した FX は、曲の書き出し時に隔離して実行されます。登録だけ行う場合は `--register-only` を付けます。
 - 実行の撤回は、同じ FX を使うほかの曲にも反映されます。作例の手順に沿って対象を確認してください。
 
-自作の FX や楽器に組み込むには、[Rust クレート sourceform-fx-sdk 0.1.0](https://crates.io/crates/sourceform-fx-sdk/0.1.0) を使えます。
+自作の FX には、[Rust クレート sourceform-fx-sdk 0.1.0](https://crates.io/crates/sourceform-fx-sdk/0.1.0) を使えます。
