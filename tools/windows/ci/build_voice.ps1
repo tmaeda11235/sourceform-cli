@@ -25,7 +25,7 @@ if ($ForRelease) {
 }
 $build = (New-Item -ItemType Directory -Path $BuildDirectory).FullName
 $native = "$build/ort/runtimes/win-x64/native"
-$src = "$PSScriptRoot/../../../rust/native/voice"
+$src = "$PSScriptRoot/../../../native/voice"
 $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $OrtPackage).Path)
 try {
     foreach ($entry in $zip.Entries) {

@@ -1,6 +1,6 @@
 #requires -Version 7.0
 param([string] $TargetDir = $env:CARGO_TARGET_DIR)
-if (!$TargetDir) { $TargetDir = Join-Path $PSScriptRoot '../../rust/target' }
+if (!$TargetDir) { $TargetDir = Join-Path $PSScriptRoot '../../target' }
 $dir = Join-Path ([IO.Path]::GetFullPath($TargetDir, $PWD.Path)) 'windows-basic'
 $target = 'x86_64-pc-windows-gnu'
 [pscustomobject]@{

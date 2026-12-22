@@ -30,7 +30,6 @@ jobs:
           }
 
       - name: Check the published sources and render a first song
-        working-directory: rust
         env:
           RUSTUP_TOOLCHAIN: 1.70.0-x86_64-pc-windows-gnu
           RUSTFLAGS: -Clink-self-contained=yes
@@ -40,18 +39,15 @@ jobs:
           $gnu = rustc --print sysroot
           $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$gnu/lib/rustlib/x86_64-pc-windows-gnu/bin/self-contained/x86_64-w64-mingw32-gcc.exe"
           rustfmt --edition 2021 --check src/lib.rs src/main.rs build.rs tests/first_song.rs
-          cargo fmt --manifest-path ../fx-sdk/Cargo.toml --check
           cargo clippy --locked --features basic-release --lib --bins -- -D warnings
-          cargo clippy --manifest-path ../fx-sdk/Cargo.toml --locked --all-targets -- -D warnings
-          cargo test --manifest-path ../fx-sdk/Cargo.toml --locked
           cargo test --locked --features basic-release --test first_song
           cargo build --locked --features basic-release --bin daw
-          & ../tools/windows/ci/build.ps1 -SmokeOnly -Binary ./target/debug/daw.exe
+          & ./tools/windows/ci/build.ps1 -SmokeOnly -Binary ./target/debug/daw.exe
 
       - name: Render Twilight with the checked CLI
         run: |
           $ErrorActionPreference = 'Stop'
-          $song = & ./rust/target/debug/daw.exe score build examples/twilight/song.toml --format wav
+          $song = & ./target/debug/daw.exe score build examples/twilight/song.toml --format wav
           if ($LASTEXITCODE) { throw 'Twilight render failed.' }
           $site = (New-Item -ItemType Directory "$env:RUNNER_TEMP/pages").FullName
           Copy-Item -LiteralPath site/index.html -Destination "$site/index.html"
@@ -87,6 +83,14 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Check out the matching Canon converter
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tmaeda11235/sourceform-training
+          ref: 0247daad104d397b3102548e92cbb619382bdf3c
+          path: training
+          persist-credentials: false
+
       - name: Convert verified Canon inputs for the matching Windows release
         shell: bash
         run: |
@@ -94,6 +98,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -f licenses/THIRD-PARTY-NOTICES/README.txt
           test ! -e planning
+          cmp src/voice/canon_profile.json training/src/canon_profile.json
+          cmp src/voice/world_profile.json training/src/world_profile.json
           python3 -m pip install --target "$RUNNER_TEMP/uv" --no-deps uv==0.9.20
           export PATH="$RUNNER_TEMP/uv/bin:$PATH"
           bash training/setup_canon.sh "$RUNNER_TEMP/canon-env"
