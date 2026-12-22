@@ -36,7 +36,7 @@ cargo build --locked --features basic-release --bin daw
 
 ## 2. Canon を同梱するときだけモデルを変換する
 
-Ubuntu 22.04 x64 に Git、Python 3.10、pip、C/C++ ビルドツールを用意し、[モデルの利用条件](vocals.md#モデルの利用条件)を確認します。[本体のワークフロー](../.github/workflows/windows.yml)で `tmaeda11235/sourceform-training` の取得に指定された 40 桁のコミット ID を控えます。これが本体と組み合わせる[変換ツール](https://github.com/tmaeda11235/sourceform-training)の版です。Bash で次を実行します。`--fetch` はモデルの原本を取得します。
+Ubuntu 22.04 x64 に Git、Python 3.10、pip、C/C++ ビルドツールを用意し、[モデルの利用条件](vocals.md#モデルの利用条件)を確認します。[本体のワークフロー](../.github/workflows/windows.yml)で `tmaeda11235/sourceform-training` の取得に指定された 40 桁のコミット ID を控えます。これが本体と組み合わせる[変換ツール](https://github.com/tmaeda11235/sourceform-training)の版です。本体と同じコミットの [歌声プロファイル](../src/voice/) を使うため、本体のソースのルートから Bash で次を実行します。`--fetch` はモデルの原本を取得します。
 
 ```bash
 set -euo pipefail
@@ -44,12 +44,11 @@ read -r -p 'sourceform-training commit SHA: ' revision
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 work=$(mktemp -d)
 git clone --no-checkout https://github.com/tmaeda11235/sourceform-training.git "$work/training"
-cd "$work/training"
-git checkout --detach "$revision"
+git -C "$work/training" checkout --detach "$revision"
 python3 -m pip install --target "$work/uv" --no-deps uv==0.9.20
 export PATH="$work/uv/bin:$PATH"
-bash setup_canon.sh "$work/canon-env"
-"$work/canon-env/bin/python" -s -B src/pack_canon.py "$work/canon-source" "$work/canon-output" --managed --fetch
+bash "$work/training/setup_canon.sh" "$work/canon-env" "$PWD/src/voice"
+"$work/canon-env/bin/python" -s -B "$work/training/src/pack_canon.py" "$work/canon-source" "$work/canon-output" --managed --fetch
 test "$(find "$work/canon-output" -type f | wc -l)" -eq 23
 echo "$work/canon-output"
 ```

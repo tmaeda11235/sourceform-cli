@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tmaeda11235/sourceform-training
-          ref: 0247daad104d397b3102548e92cbb619382bdf3c
+          ref: 2b65accc9bff2b3ef07ef2e2b1c4a37179f33727
           path: training
           persist-credentials: false
 
@@ -97,11 +97,9 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test ! -e planning
-          cmp src/voice/canon_profile.json training/src/canon_profile.json
-          cmp src/voice/world_profile.json training/src/world_profile.json
           python3 -m pip install --target "$RUNNER_TEMP/uv" --no-deps uv==0.9.20
           export PATH="$RUNNER_TEMP/uv/bin:$PATH"
-          bash training/setup_canon.sh "$RUNNER_TEMP/canon-env"
+          bash training/setup_canon.sh "$RUNNER_TEMP/canon-env" "$PWD/src/voice"
           "$RUNNER_TEMP/canon-env/bin/python" -s -B training/src/pack_canon.py "$RUNNER_TEMP/canon-source" "$RUNNER_TEMP/canon-output" --managed --fetch
           test "$(find "$RUNNER_TEMP/canon-output" -type f | wc -l)" -eq 23
 
