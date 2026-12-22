@@ -33,3 +33,5 @@ $daw = Join-Path $env:LOCALAPPDATA 'Programs\Headless DAW\daw.exe'
 ## モデルの利用条件
 
 `commercial: true` は [Canon v1 のベースモデルの重み](https://huggingface.co/Canon/nnsvs-wavehax-base/blob/664c78067f6a836439368680297708e13b04602c/THIRD_PARTY_LICENSES.md)の商用利用を示します。追加学習した成果の商用利用と派生モデルの再配布も認められ、クレジットは任意です。歌声データベースや録音、追加学習したモデルにはそれぞれの条件があります。使用する素材とモデルごとに確認してください。`local_only: true` は手元のモデルを使うことを示します。
+
+自分の録音を使って歌声を作る場合は、[録音の準備と追加学習の手順](https://github.com/tmaeda11235/sourceform-training)を参照してください。

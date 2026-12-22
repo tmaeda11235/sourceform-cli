@@ -12,7 +12,7 @@
 
 [歌声用 DLL のビルド](../tools/windows/ci/build_voice.ps1)には MSVC を使い、ONNX Runtime の DLL は検証済みの NuGet パッケージから取り出します。歌声の利用時には Microsoft Visual C++ x64 ランタイム v14（14.44.35211 以上）が必要です。
 
-## 1. 初曲と SDK を試験する
+## 1. 本体をビルドして初曲を試験する
 
 Windows x64 に Git と rustup を用意し、対象コミットのソースのルートで新しい PowerShell 7.4 以降を開きます。ツールと依存物の取得にはネット接続が必要です。以下は [Windows CI](../.github/workflows/windows.yml) の検査に対応します。失敗したらその場で止め、原因を直してからやり直してください。
 
@@ -24,31 +24,31 @@ rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rus
 $gnu = rustc --print sysroot
 $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$gnu/lib/rustlib/x86_64-pc-windows-gnu/bin/self-contained/x86_64-w64-mingw32-gcc.exe"
 $env:RUSTFLAGS = '-Clink-self-contained=yes'
-Set-Location rust
 cargo fmt --check
-cargo fmt --manifest-path ../fx-sdk/Cargo.toml --check
 cargo clippy --locked --features basic-release --lib --bins --test first_song -- -D warnings
-cargo clippy --manifest-path ../fx-sdk/Cargo.toml --locked --all-targets -- -D warnings
 cargo test --locked --features basic-release --test first_song
-cargo test --manifest-path ../fx-sdk/Cargo.toml --locked
 cargo build --locked --features basic-release --bin daw
-& ../tools/windows/ci/build.ps1 -SmokeOnly -Binary ./target/debug/daw.exe
-Set-Location ..
+& ./tools/windows/ci/build.ps1 -SmokeOnly -Binary ./target/debug/daw.exe
 ```
 
-[初曲の試験](../rust/tests/first_song.rs)は、生成した譜面と[同梱例](../examples/first-song/song.toml)の一致、編集した曲の上書き防止と再検査を確認します。試験結果の `1 passed` と、続く SDK 試験と書き出しの成功を確認してください。`-SmokeOnly` は WAV と MIDI のヘッダーまで検査します。公開ソースには一部の単体試験用データが含まれないため、CLI の試験は上記の `--test first_song` で指定します。
+[初曲の試験](../tests/first_song.rs)は、生成した譜面と[同梱例](../examples/first-song/song.toml)の一致、編集した曲の上書き防止と再検査を確認します。試験結果の `1 passed` と、続く書き出しの成功を確認してください。`-SmokeOnly` は WAV と MIDI のヘッダーまで検査します。公開ソースには一部の単体試験用データが含まれないため、CLI の試験は上記の `--test first_song` で指定します。
 
 ## 2. Canon を同梱するときだけモデルを変換する
 
-Windows 側と同じコミットを Ubuntu 22.04 x64 に用意します。Python 3.10、pip、C/C++ ビルドツールを用意し、[モデルの利用条件](vocals.md#モデルの利用条件)を確認してからリポジトリのルートで Bash を使います。`--fetch` はモデルの原本を取得します。
+Ubuntu 22.04 x64 に Git、Python 3.10、pip、C/C++ ビルドツールを用意し、[モデルの利用条件](vocals.md#モデルの利用条件)を確認します。[本体のワークフロー](../.github/workflows/windows.yml)で `tmaeda11235/sourceform-training` の取得に指定された 40 桁のコミット ID を控えます。これが本体と組み合わせる[変換ツール](https://github.com/tmaeda11235/sourceform-training)の版です。Bash で次を実行します。`--fetch` はモデルの原本を取得します。
 
 ```bash
 set -euo pipefail
+read -r -p 'sourceform-training commit SHA: ' revision
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 work=$(mktemp -d)
+git clone --no-checkout https://github.com/tmaeda11235/sourceform-training.git "$work/training"
+cd "$work/training"
+git checkout --detach "$revision"
 python3 -m pip install --target "$work/uv" --no-deps uv==0.9.20
 export PATH="$work/uv/bin:$PATH"
-bash training/setup_canon.sh "$work/canon-env"
-"$work/canon-env/bin/python" -s -B training/src/pack_canon.py "$work/canon-source" "$work/canon-output" --managed --fetch
+bash setup_canon.sh "$work/canon-env"
+"$work/canon-env/bin/python" -s -B src/pack_canon.py "$work/canon-source" "$work/canon-output" --managed --fetch
 test "$(find "$work/canon-output" -type f | wc -l)" -eq 23
 echo "$work/canon-output"
 ```
@@ -80,4 +80,4 @@ if ($model) { $options.VoiceModel = (Resolve-Path -LiteralPath $model).Path }
 Get-ChildItem "$work/output/artifacts"
 ```
 
-成功すると `Sourceform-CLI-x64.msi` と `SHA256SUMS.txt` ができます。ビルド時に展開した本体で初曲を書き出します。自動でインストールや公開は行いません。照合値はビルドごとに変わることがあるため、必ず同じ出力先の 2 ファイルを組にして [導入ガイド](installation.md) の方法で照合してください。ログとリンクマップにはローカルパスが含まれるため、共有しないでください。
+成功すると `Sourceform-CLI-x64.msi` と `SHA256SUMS.txt` ができます。ビルド時に展開した本体で初曲を書き出します。自動でインストールや公開は行いません。照合値はビルドごとに変わることがあるため、[導入ガイド](installation.md)の PowerShell で同じ出力先の 2 ファイルを照合します。ガイド記載の固定値は配布済み RC2 専用です。ログとリンクマップにはローカルパスが含まれるため、共有しないでください。
