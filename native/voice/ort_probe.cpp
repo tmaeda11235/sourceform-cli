@@ -1,4 +1,4 @@
-// Optional Windows research adapter for the 1.20.1 CPU package.
+// Optional Windows research adapter for the ONNX Runtime CPU package.
 // All model and tensor storage is owned by the calling Rust thread.
 #include <onnxruntime_cxx_api.h>
 #include <cstdio>

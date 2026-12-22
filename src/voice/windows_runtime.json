@@ -1,0 +1,11 @@
+{
+  "ort_version": "1.20.1",
+  "pyworld_version": "0.3.5",
+  "sha256": {
+    "ort_archive": "9c32108e9a1c78b090a95c2a219f244dd5f067d4caf68fb0f967103f3f20839c",
+    "pyworld_archive": "1b93e53cddb67a0e4faa34d6cf919ac6c662feb1c8c0ed901d71b595ab396aa3",
+    "onnxruntime": "4cb41e89b8bf30578e1dd95e9c40292d61974a4bfcd666409302c4f0c5aa8ce0",
+    "daw_probe": "2b95a0ce2a238bcce5613bf177934f19db61f3338afd43ad89a335a37691f49d",
+    "daw_world": "a212cd8e8fd5607988920e31d18b60679107be507b864a22fa78b422095dfdb1"
+  }
+}

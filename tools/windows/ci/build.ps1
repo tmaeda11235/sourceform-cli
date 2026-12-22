@@ -63,10 +63,13 @@ $deps = if ($DependencyHome) {
     (New-Item -ItemType Directory -Path "$out/cargo-home").FullName
 }
 if (!$VoiceInputs) {
+    $runtimePins = Get-Content -LiteralPath "$PSScriptRoot/../../../src/voice/windows_runtime.json" -Raw | ConvertFrom-Json
+    $ort = $runtimePins.ort_version
+    $pyworld = $runtimePins.pyworld_version
     $VoiceInputs = (New-Item -ItemType Directory -Path "$out/voice-inputs").FullName
-    Invoke-WebRequest -Uri 'https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.1/microsoft.ml.onnxruntime.1.20.1.nupkg' -OutFile "$VoiceInputs/ort.nupkg"
-    $sdist = (Invoke-RestMethod 'https://pypi.org/pypi/pyworld/0.3.5/json').urls |
-        Where-Object { $_.filename -eq 'pyworld-0.3.5.tar.gz' -and $_.packagetype -eq 'sdist' }
+    Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$ort/microsoft.ml.onnxruntime.$ort.nupkg" -OutFile "$VoiceInputs/ort.nupkg"
+    $sdist = (Invoke-RestMethod "https://pypi.org/pypi/pyworld/$pyworld/json").urls |
+        Where-Object { $_.filename -eq "pyworld-$pyworld.tar.gz" -and $_.packagetype -eq 'sdist' }
     if ($sdist.url -cnotmatch '^https://files\.pythonhosted\.org/packages/') { throw 'Unexpected pyworld source.' }
     Invoke-WebRequest -Uri $sdist.url -OutFile "$VoiceInputs/pyworld.tar.gz"
 }

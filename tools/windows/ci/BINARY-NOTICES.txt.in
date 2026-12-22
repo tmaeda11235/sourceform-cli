@@ -62,14 +62,14 @@ Singing voice runtime (voice-runtime-1)
 The Sourceform adapters daw_probe.dll and daw_world.dll are covered by
 the application's AGPL-3.0-or-later terms and corresponding source above.
 
-onnxruntime.dll: Microsoft.ML.OnnxRuntime 1.20.1 (Windows x64 CPU).
+onnxruntime.dll: Microsoft.ML.OnnxRuntime @ort-version@ (Windows x64 CPU).
 See ort/LICENSE and ort/ThirdPartyNotices.txt below. The source for Eigen
-specified by ONNX Runtime 1.20.1 is available free of charge at
+specified by ONNX Runtime @ort-version@ is available free of charge at
 https://gitlab.com/libeigen/eigen/-/tree/e7248b26a1ed53fa030c5c459f7ea095dfd276ac
 See the Mozilla Public License 2.0 below for covered files and the source
 tree's COPYING.README for individual file terms.
 
-daw_world.dll includes WORLD from pyworld 0.3.5 (lib/World).
-See pyworld-0.3.5/lib/World/LICENSE.txt below.
+daw_world.dll includes WORLD from pyworld @pyworld-version@ (lib/World).
+See pyworld-@pyworld-version@/lib/World/LICENSE.txt below.
 FFT by Takuya Ooura, with wrappers by M. Morise.
 https://www.kurims.kyoto-u.ac.jp/~ooura/fft.html

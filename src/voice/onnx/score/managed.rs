@@ -23,10 +23,7 @@ pub(super) const VERSION: &str = "voice-runtime-trial-1";
 const REFERENCE: &str = "1d935927943beed55f5df7013406f68973ab061d49766f06792ecb68c026dfba";
 
 #[cfg(any(feature = "voice-runtime-trial", feature = "basic-release"))]
-const ORT: (&str, &str) = (
-    "onnxruntime.dll",
-    "4cb41e89b8bf30578e1dd95e9c40292d61974a4bfcd666409302c4f0c5aa8ce0",
-);
+const ORT: (&str, &str) = ("onnxruntime.dll", env!("PINNED_ONNXRUNTIME_SHA256"));
 
 // In dependency order. Use the verified x64 VC redistributables with static-CRT daw.
 #[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
@@ -91,14 +88,14 @@ pub(super) const SYSTEM_DLLS: &[(&str, &str)] = &[
         #[cfg(all(feature = "basic-release", ci_voice))]
         env!("DAW_PROBE_SHA256"),
         #[cfg(not(all(feature = "basic-release", ci_voice)))]
-        "2b95a0ce2a238bcce5613bf177934f19db61f3338afd43ad89a335a37691f49d",
+        env!("PINNED_DAW_PROBE_SHA256"),
     ),
     (
         "daw_world.dll",
         #[cfg(all(feature = "basic-release", ci_voice))]
         env!("DAW_WORLD_SHA256"),
         #[cfg(not(all(feature = "basic-release", ci_voice)))]
-        "a212cd8e8fd5607988920e31d18b60679107be507b864a22fa78b422095dfdb1",
+        env!("PINNED_DAW_WORLD_SHA256"),
     ),
 ];
 

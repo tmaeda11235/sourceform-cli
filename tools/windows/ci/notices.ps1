@@ -54,9 +54,11 @@ if ((Get-FileHash -InputStream $etk.RawContentStream).Hash -ne '4aac9bbc5dc87b84
     throw 'Notice mismatch: ENUNU Training Kit v2.0.0 hed/LICENSE.md'
 }
 $licenseText = ($etk.Content -split '### License text', 2)[1].Trim("`r", "`n")
+$runtimePins = Get-Content -LiteralPath "$PSScriptRoot/../../../src/voice/windows_runtime.json" -Raw | ConvertFrom-Json
 $body = (Get-Content -LiteralPath "$PSScriptRoot/BINARY-NOTICES.txt.in" -Raw -Encoding utf8).
     Replace('@canon-version@', (& "$PSScriptRoot/../release_path.ps1").CanonVersion).
-    Replace('@revision@', $Revision).Replace('@daw.exe@', $exeHash).Replace('@etk-license@', $licenseText)
+    Replace('@revision@', $Revision).Replace('@daw.exe@', $exeHash).Replace('@etk-license@', $licenseText).
+    Replace('@ort-version@', $runtimePins.ort_version).Replace('@pyworld-version@', $runtimePins.pyworld_version)
 $text = [Text.StringBuilder]::new($body)
 foreach ($dll in 'daw_probe.dll', 'daw_world.dll', 'onnxruntime.dll') {
     $hash = (Get-FileHash -LiteralPath "$VoiceBuild/runtime/$dll" -ErrorAction Stop).Hash.ToLowerInvariant()
@@ -66,7 +68,7 @@ foreach ($dll in 'daw_probe.dll', 'daw_world.dll', 'onnxruntime.dll') {
 $voice = @(
     @{path='ort/LICENSE'; sha256='c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674'}
     @{path='ort/ThirdPartyNotices.txt'; sha256='fac5bb85f568b38fd8f3a6aea32737985841f23a1a43e9ce952f79474f883aa9'}
-    @{path='pyworld-0.3.5/lib/World/LICENSE.txt'; sha256='6921ef0a65a931509b4055075fd847d7257c4094609075dd0615e8e997215f7e'}
+    @{path="pyworld-$($runtimePins.pyworld_version)/lib/World/LICENSE.txt"; sha256='6921ef0a65a931509b4055075fd847d7257c4094609075dd0615e8e997215f7e'}
 )
 $files = @(
     @{path='LICENSE'; sha256='0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0'}
