@@ -49,8 +49,13 @@ if (!$packages) { throw 'Missing Cargo notices.' }
 $toolchain = @(& "$PSScriptRoot/toolchain-notices.ps1" -GnuRoot $GnuRoot)
 if (!$toolchain) { throw 'Missing toolchain notices.' }
 $exeHash = (Get-FileHash -LiteralPath $Binary).Hash.ToLowerInvariant()
+$etk = Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/oatsu-gh/enunu_training_kit/v2.0.0/hed/LICENSE.md'
+if ((Get-FileHash -InputStream $etk.RawContentStream).Hash -ne '4aac9bbc5dc87b84d8046bcbf10d957f3b060c024b045054d0177cbce9d80a61') {
+    throw 'Notice mismatch: ENUNU Training Kit v2.0.0 hed/LICENSE.md'
+}
+$licenseText = ($etk.Content -split '### License text', 2)[1].Trim("`r", "`n")
 $body = (Get-Content -LiteralPath "$PSScriptRoot/BINARY-NOTICES.txt.in" -Raw -Encoding utf8).
-    Replace('@revision@', $Revision).Replace('@daw.exe@', $exeHash)
+    Replace('@revision@', $Revision).Replace('@daw.exe@', $exeHash).Replace('@etk-license@', $licenseText)
 $text = [Text.StringBuilder]::new($body)
 foreach ($dll in 'daw_probe.dll', 'daw_world.dll', 'onnxruntime.dll') {
     $hash = (Get-FileHash -LiteralPath "$VoiceBuild/runtime/$dll" -ErrorAction Stop).Hash.ToLowerInvariant()
