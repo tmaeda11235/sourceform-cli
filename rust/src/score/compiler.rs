@@ -686,7 +686,7 @@ fn compile_inner(
         eprintln!("sections={} reused={reused_sections}", sections.len());
     }
     Ok(Score {
-        #[cfg(not(feature = "basic-release"))]
+        #[cfg(any(not(feature = "basic-release"), all(windows, target_arch = "x86_64")))]
         worker_schemas: Default::default(),
         recording_checks,
         recordings,

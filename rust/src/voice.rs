@@ -235,16 +235,15 @@ pub fn inspect(root: &Path, expected_sha256: Option<&str>) -> Result<Reference> 
 
 pub fn run(args: &[String]) -> Result<Value> {
     #[cfg(all(windows, target_arch = "x86_64"))]
+    if args.first().is_some_and(|s| s == "model") {
+        return onnx::runtime::model::command(&args[1..]);
+    }
+    #[cfg(all(windows, target_arch = "x86_64"))]
     if args.first().is_some_and(|s| s == "runtime") {
         return onnx::runtime::command(&args[1..]);
     }
     #[cfg(all(windows, target_arch = "x86_64"))]
     if args.first().is_some_and(|s| s == "render") {
-        if cfg!(feature = "basic-release") {
-            return Err(Error::invalid(
-                "voice render unavailable in the basic release; remove manual DLL and trust options and use a release with an approved voice runtime; voice inspect remains available",
-            ));
-        }
         return onnx::render_command(&args[1..]);
     }
     let (root, hash) = match args {

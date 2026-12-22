@@ -98,10 +98,80 @@ fn lane(def: &Table, points: &Value, bpm: f64) -> Result<Vec<(u64, f64)>> {
     Ok(out)
 }
 
-fn resolve(stage: &Table, packages: &Table, bpm: f64) -> Result<Json> {
+// Score events are stably ordered by onset. Within one onset the
+// one-based position distinguishes even two voices playing the same key.
+fn pitch_bends(spec: &Value, score: &crate::score::Score, track: &str) -> Result<Json> {
+    let bends = spec
+        .as_array()
+        .ok_or_else(|| bad("expected a list of bends"))?;
+    let mut result = json!({});
+    for item in bends {
+        let item = item
+            .as_table()
+            .ok_or_else(|| bad("expected start, note, at and semitones"))?;
+        keys(item, &["start", "note", "at", "semitones"])?;
+        let position = |key: &str| -> Result<u64> {
+            let beat = numeric(
+                item.get(key).ok_or_else(|| bad(format!("missing {key}")))?,
+                false,
+            )?;
+            Ok(frame_at(SampleRate::new(44100)?, beat * 60. / score.bpm)?.get())
+        };
+        let start = position("start")?;
+        let at = position("at")?;
+        let note = item
+            .get("note")
+            .and_then(Value::as_integer)
+            .and_then(|v| usize::try_from(v).ok())
+            .and_then(|i| i.checked_sub(1))
+            .ok_or_else(|| bad("expected one-based note"))?;
+        let (index, event) = score
+            .events
+            .iter()
+            .filter(|e| score.tracks[e.track].name == track)
+            .enumerate()
+            .filter(|(_, e)| e.start == start)
+            .nth(note)
+            .ok_or_else(|| bad("no matching note at start"))?;
+        let shift = item
+            .get("semitones")
+            .and_then(Value::as_integer)
+            .and_then(|v| i8::try_from(v).ok())
+            .filter(|&v| {
+                event
+                    .midi
+                    .checked_add_signed(v)
+                    .is_some_and(|pitch| pitch <= 127)
+            })
+            .ok_or_else(|| bad("expected integer semitones within MIDI range"))?;
+        if !(start..start + event.gate).contains(&at) {
+            return Err(bad("bend must be inside the note gate"));
+        }
+        let key = index.to_string();
+        if result.get(&key).is_some() {
+            return Err(bad("only one bend per note"));
+        }
+        result[key] = json!([at, shift]);
+    }
+    Ok(result)
+}
+
+fn resolve(
+    stage: &Table,
+    packages: &Table,
+    score: &crate::score::Score,
+    track: &str,
+) -> Result<Json> {
     keys(
         stage,
-        &["plugin", "preset", "params", "automation", "bypass"],
+        &[
+            "plugin",
+            "preset",
+            "params",
+            "automation",
+            "bypass",
+            "pitch_bend",
+        ],
     )?;
     let spec = field(stage, "plugin")?;
     let (id, version) = spec
@@ -133,7 +203,8 @@ fn resolve(stage: &Table, packages: &Table, bpm: f64) -> Result<Json> {
     if stage.contains_key("automation") {
         for (k, p) in checked(stage, "automation")? {
             let def = checked(params, k).map_err(|_| bad(format!("unknown automation.{k}")))?;
-            let points = lane(def, p, bpm).map_err(|e| bad(format!("automation.{k}: {e}")))?;
+            let points =
+                lane(def, p, score.bpm).map_err(|e| bad(format!("automation.{k}: {e}")))?;
             lanes[k] = json!({"step":field(def,"type")?=="integer","points":points});
         }
     }
@@ -142,12 +213,21 @@ fn resolve(stage: &Table, packages: &Table, bpm: f64) -> Result<Json> {
         .map(|v| v.as_bool().ok_or_else(|| bad("bypass: expected boolean")))
         .transpose()?
         .unwrap_or(false);
-    Ok(
-        json!({"plugin":spec,"sha256":field(row,"payload_sha256")?,"bypass":bypass,"preset":stage.get("preset"),"params":values,"automation":lanes}),
-    )
+    let mut settings = json!({"plugin":spec,"sha256":field(row,"payload_sha256")?,"bypass":bypass,"preset":stage.get("preset"),"params":values,"automation":lanes});
+    if let Some(input) = row.get("input") {
+        settings["input"] = json!(input);
+    }
+    if let Some(bends) = stage.get("pitch_bend") {
+        if settings["input"] != "notes" {
+            return Err(bad("pitch_bend requires note input"));
+        }
+        settings["pitch_bend"] =
+            pitch_bends(bends, score, track).map_err(|e| bad(format!("pitch_bend: {e}")))?;
+    }
+    Ok(settings)
 }
 
-pub(crate) fn stages(doc: &Value, bpm: f64, packages: &Table) -> Result<Json> {
+pub(crate) fn stages(doc: &Value, score: &crate::score::Score, packages: &Table) -> Result<Json> {
     let mut result = json!({});
     if let Some(tracks) = doc.get("tracks").and_then(Value::as_table) {
         for (track, t) in tracks {
@@ -158,13 +238,17 @@ pub(crate) fn stages(doc: &Value, bpm: f64, packages: &Table) -> Result<Json> {
                 .ok_or_else(|| bad(format!("tracks.{track}.workers: expected 1..8 stages")))?;
             let mut chain = vec![];
             for (i, stage) in stages.iter().enumerate() {
-                chain.push(
-                    stage
-                        .as_table()
-                        .ok_or_else(|| bad("expected table"))
-                        .and_then(|t| resolve(t, packages, bpm))
-                        .map_err(|e| bad(format!("tracks.{track}.workers[{i}]: {e}")))?,
-                );
+                let resolved = stage
+                    .as_table()
+                    .ok_or_else(|| bad("expected table"))
+                    .and_then(|t| resolve(t, packages, score, track))
+                    .map_err(|e| bad(format!("tracks.{track}.workers[{i}]: {e}")))?;
+                if i != 0 && resolved["input"] == "notes" {
+                    return Err(bad(format!(
+                        "tracks.{track}.workers[{i}]: note input requires the first stage"
+                    )));
+                }
+                chain.push(resolved);
             }
             result[track] = Json::Array(chain);
         }

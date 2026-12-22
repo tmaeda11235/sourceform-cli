@@ -23,10 +23,6 @@ extern "system" {
     fn CredFree(block: *mut c_void);
     fn CredWriteW(value: *const Credential, flags: u32) -> i32;
 }
-#[link(name = "user32")]
-extern "system" {
-    fn MessageBoxW(owner: *mut c_void, text: *const u16, title: *const u16, style: u32) -> i32;
-}
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
@@ -60,17 +56,6 @@ impl Consent for User {
             };
             CredFree(item.cast());
             Ok(value)
-        }
-    }
-    fn confirm(&self, question: &str) -> bool {
-        // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2. Failures and dismissal are never consent.
-        unsafe {
-            MessageBoxW(
-                ptr::null_mut(),
-                wide(question).as_ptr(),
-                wide("Sourceform FX").as_ptr(),
-                4 | 0x30 | 0x100,
-            ) == 6
         }
     }
     fn save(&mut self, key: &str, value: &str) -> Result<()> {

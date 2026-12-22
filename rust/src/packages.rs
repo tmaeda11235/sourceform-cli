@@ -3,8 +3,8 @@ mod archive;
 mod fx;
 pub(crate) mod settings;
 mod sync;
-#[cfg(all(windows, target_arch = "x86_64", not(feature = "basic-release")))]
-mod trust;
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub(crate) mod trust;
 use crate::{Error, Result};
 pub(crate) use archive::read;
 use std::{

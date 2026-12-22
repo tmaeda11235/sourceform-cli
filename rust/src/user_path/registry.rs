@@ -1,6 +1,6 @@
 //! MSI commit runs only after the installation script succeeds. Commit PATH
 //! and its receipt in a single Windows registry transaction in the user context.
-use super::{append, conflicts, contains_command, normalized, owned, remove, Value};
+use super::{append, append_entry, normalized, owned, remove, Value};
 use std::{
     io,
     path::Path,
@@ -200,16 +200,42 @@ fn expanded(value: &str) -> Option<String> {
     String::from_utf16(&buf[..len - 1]).ok()
 }
 
+// Compare the two persisted scopes, without enumerating or opening PATH entries.
+fn machine_path() -> io::Result<Option<Value>> {
+    let mut key = 0;
+    let location = wide(r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment");
+    unsafe {
+        check(RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            location.as_ptr(),
+            0,
+            KEY_QUERY_VALUE | KEY_WOW64_64KEY,
+            &mut key,
+        ))?;
+    }
+    Key(key).read("Path")
+}
+
 fn should_skip(dir: &str, path: Option<&Value>) -> bool {
-    let Some(process) = std::env::var_os("PATH").and_then(|p| p.into_string().ok()) else {return true};
-    let Ok(target) = Path::new(dir).canonicalize() else {return true};
+    let Ok(machine) = machine_path() else {return true};
+    let machine = machine.as_ref().map_or("", |v| v.text.as_str());
     let raw = path.map_or("", |v| v.text.as_str());
+    skip_persisted(dir, machine, raw)
+}
+
+fn skip_persisted(dir: &str, machine: &str, raw: &str) -> bool {
+    let Some(machine) = expanded(machine) else {return true};
     let Some(user) = expanded(raw) else {return true};
-    let probe = |entry: &Path| contains_command(entry, &target);
-    conflicts(&process, dir, probe)
-        || conflicts(&user, dir, probe)
-        || wide(&format!("{process};{dir}")).len() > MAX
-        || wide(&format!("{raw};{dir}")).len() > MAX
+    let target = normalized(dir);
+    if machine
+        .split(';')
+        .chain(user.split(';'))
+        .any(|entry| Path::new(&normalized(entry)) == Path::new(&target))
+    {
+        return true;
+    }
+    let combined = append_entry(&machine, &user);
+    wide(&append_entry(&combined, dir)).len() > MAX || wide(&append_entry(raw, dir)).len() > MAX
 }
 
 pub(super) fn apply(mode: &str) -> io::Result<()> {
@@ -277,4 +303,53 @@ pub(super) fn apply(mode: &str) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_in_either_scope_after_expansion() {
+        let target = expanded(r"%LOCALAPPDATA%\Programs\Headless DAW").unwrap();
+        for entry in [
+            r"%LOCALAPPDATA%\Programs\Headless DAW",
+            r#""%localappdata%/PROGRAMS/./Headless Daw/""#,
+            r"C:\bin;%LOCALAPPDATA%\\Programs\Headless DAW\;D:\bin",
+        ] {
+            assert!(skip_persisted(&target, entry, ""));
+            assert!(skip_persisted(&target, "", entry));
+        }
+    }
+
+    #[test]
+    fn other_commands_and_inaccessible_directories_do_not_block_registration() {
+        let dir = directory().unwrap();
+        let temp = std::env::temp_dir().join(format!("daw-path-{}", std::process::id()));
+        std::fs::create_dir(&temp).unwrap();
+        let other = temp.join("daw.exe");
+        std::fs::write(&other, b"not executable").unwrap();
+        let entries = format!(
+            r"{};\\offline\share;C:relative;%UNKNOWN%\tools;?:\unreadable",
+            temp.display()
+        );
+        let user = Value::string(&entries);
+        assert!(!skip_persisted(&dir, &entries, ""));
+        assert!(!skip_persisted(&dir, "", &entries));
+        let (after, receipt) = append(Some(&user), &dir);
+        assert_eq!(after.text, format!("{entries};{dir}"));
+        assert_eq!(remove(&after, &receipt, &dir), Some(Some(user)));
+        assert_eq!(std::fs::read(&other).unwrap(), b"not executable");
+        std::fs::remove_file(other).unwrap();
+        std::fs::remove_dir(temp).unwrap();
+    }
+
+    #[test]
+    fn combined_size_includes_separators_and_terminator() {
+        let dir = r"C:\Music";
+        let machine = r"C:\Windows";
+        let user = format!("D:\\{}", "x".repeat(MAX - machine.len() - dir.len() - 6));
+        assert!(!skip_persisted(dir, machine, &user));
+        assert!(skip_persisted(dir, machine, &format!("{user}x")));
+    }
 }

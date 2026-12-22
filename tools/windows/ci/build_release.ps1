@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$GnuRoot,
     [Parameter(Mandatory)][string]$TargetDir,
-    [Parameter(Mandatory)][string]$DependencyHome
+    [Parameter(Mandatory)][string]$DependencyHome,
+    [string]$VoiceRuntime
 )
 $ErrorActionPreference='Stop'
 if (!$IsWindows) { throw 'Build the x64 package on Windows.' }
@@ -37,7 +38,14 @@ $build.Environment['CARGO_NET_OFFLINE']='true'
 $build.Environment['TEMP']=$tmp
 $build.Environment['TMP']=$tmp
 $build.Environment['CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER']=$linker
+if ($VoiceRuntime) {
+    foreach ($adapter in 'probe','world') {
+        $digest = (Get-FileHash -LiteralPath "$VoiceRuntime/daw_$adapter.dll" -Algorithm SHA256).Hash
+        $build.Environment["DAW_$($adapter.ToUpperInvariant())_SHA256"] = $digest.ToLowerInvariant()
+    }
+}
 $build.Environment['CARGO_ENCODED_RUSTFLAGS']=@(
+    if ($VoiceRuntime) { '--cfg=ci_voice' }
     '-Clink-self-contained=yes'
     "--remap-path-prefix=$root=/source"
     "--remap-path-prefix=$homeDir=/cargo"

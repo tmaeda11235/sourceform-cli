@@ -5,7 +5,9 @@ param(
     [Parameter(Mandatory)] [string] $Binary,
     [Parameter(Mandatory)] [string] $Work,
     [Parameter(Mandatory)] [ValidatePattern('^[0-9a-fA-F]{64}$')] [string] $ExpectedHash,
-    [switch] $Wix
+    [switch] $Wix,
+    [switch] $ExpectCanon,
+    [string] $Notices
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -32,7 +34,7 @@ function Assert-MsiValue([string] $Query, [string] $Expected) {
         (Invoke-MsiMethod $queryView Fetch)) { throw "Unexpected MSI rows for $Query" }
     Invoke-MsiMethod $queryView Close
 }
-Assert-MsiValue 'SELECT `FileName` FROM `File`' 'daw.exe'
+Assert-MsiValue 'SELECT `FileName` FROM `File` WHERE `File` = ''daw.exe'' AND `Component_` = ''Cli''' 'daw.exe'
 Assert-MsiValue 'SELECT `Cabinet` FROM `Media`' '#daw.cab'
 # Read the embedded _Streams payload for both current and archived installers.
 $embedded = Join-Path $work 'embedded.cab'
@@ -51,26 +53,73 @@ Assert-MsiValue 'SELECT `Control_Default` FROM `Dialog` WHERE `Dialog` = ''Setup
 Assert-MsiValue 'SELECT `Control_Default` FROM `Dialog` WHERE `Dialog` = ''Maintenance''' 'Cancel'
 Assert-MsiValue 'SELECT `Condition` FROM `InstallUISequence` WHERE `Action` = ''Maintenance''' 'Installed AND NOT REMOVE'
 Assert-MsiValue 'SELECT `Argument` FROM `ControlEvent` WHERE `Event` = ''Remove''' 'ALL'
-Assert-MsiValue 'SELECT `Name` FROM `Registry`' 'InstallDir'
+Assert-MsiValue 'SELECT `Name` FROM `Registry` WHERE `Component_` = ''Cli''' 'InstallDir'
 Assert-MsiValue 'SELECT `Value` FROM `Property` WHERE `Property` = ''UpgradeCode''' '{01544F36-A66E-4080-A227-B70763C1A543}'
-Assert-MsiValue 'SELECT `Root` FROM `Registry`' '1'
-Assert-MsiValue 'SELECT `Value` FROM `Registry`' '[DawDir]'
-Assert-MsiValue 'SELECT `Key` FROM `Registry`' 'Software\Headless DAW'
-Assert-MsiValue 'SELECT `ComponentId` FROM `Component`' '{EFB3899F-B296-4C7F-9D81-C1ED04B7FE24}'
-Assert-MsiValue 'SELECT `Component_` FROM `Registry`' 'Cli'
-Assert-MsiValue 'SELECT `Component_` FROM `File`' 'Cli'
+Assert-MsiValue 'SELECT `Root` FROM `Registry` WHERE `Component_` = ''Cli''' '1'
+Assert-MsiValue 'SELECT `Value` FROM `Registry` WHERE `Component_` = ''Cli''' '[DawDir]'
+Assert-MsiValue 'SELECT `Key` FROM `Registry` WHERE `Component_` = ''Cli''' 'Software\Headless DAW'
+Assert-MsiValue 'SELECT `ComponentId` FROM `Component` WHERE `Component` = ''Cli''' '{EFB3899F-B296-4C7F-9D81-C1ED04B7FE24}'
 Assert-MsiValue 'SELECT `KeyPath` FROM `Component` WHERE `Component` = ''Cli''' 'InstallDir'
-Assert-MsiValue 'SELECT `Directory_` FROM `Component`' 'DawDir'
-Assert-MsiValue 'SELECT `Attributes` FROM `Component`' '260'
-Assert-MsiValue 'SELECT `File` FROM `File`' 'daw.exe'
+Assert-MsiValue 'SELECT `Directory_` FROM `Component` WHERE `Component` = ''Cli''' 'DawDir'
+Assert-MsiValue 'SELECT `Attributes` FROM `Component` WHERE `Component` = ''Cli''' '260'
 Assert-MsiValue 'SELECT `Feature_` FROM `FeatureComponents` WHERE `Component_` = ''Cli''' 'Main'
 Assert-MsiValue 'SELECT `Value` FROM `Property` WHERE `Property` = ''ARPNOMODIFY''' '1'
 Assert-MsiValue 'SELECT `Argument` FROM `ControlEvent` WHERE `Dialog_` = ''Maintenance'' AND `Control_` = ''Remove'' AND `Event` = ''Remove'' AND `Ordering` = 1' 'ALL'
 Assert-MsiValue 'SELECT `Argument` FROM `ControlEvent` WHERE `Dialog_` = ''Maintenance'' AND `Control_` = ''Cancel'' AND `Event` = ''EndDialog''' 'Exit'
+$canon = @{}
 if ($Wix) {
-    Assert-MsiValue 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductCode''' '{D7909D8E-CFCE-4FA9-A788-86839BDE1E2B}'
-    Assert-MsiValue 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductVersion''' '0.1.2'
+    Assert-MsiValue 'SELECT `DefaultDir` FROM `Directory` WHERE `Directory` = ''VoiceDir'' AND `Directory_Parent` = ''DawDir''' 'VOICE1|voice-runtime-1'
+    Assert-MsiValue 'SELECT `Directory_` FROM `Component` WHERE `Component` = ''Voice'' AND `KeyPath` = ''VoiceDirKey''' 'VoiceDir'
+    Assert-MsiValue 'SELECT `Feature_` FROM `FeatureComponents` WHERE `Component_` = ''Voice''' 'Main'
+    Assert-MsiValue 'SELECT `Value` FROM `Registry` WHERE `Registry` = ''VoiceDirKey'' AND `Root` = 1 AND `Component_` = ''Voice'' AND `Key` = ''Software\Headless DAW'' AND `Name` = ''VoiceDir''' '[VoiceDir]'
+    $view = Invoke-MsiMethod $db OpenView @('SELECT `Directory` FROM `Directory` WHERE `Directory` = ''CanonDir''')
+    Invoke-MsiMethod $view Execute
+    $hasCanon = [bool](Invoke-MsiMethod $view Fetch)
+    Invoke-MsiMethod $view Close
+    if ($PSBoundParameters.ContainsKey('ExpectCanon') -and $hasCanon -ne $ExpectCanon) {
+        throw 'Unexpected Canon packaging mode.'
+    }
+    if ($hasCanon) {
+        Assert-MsiValue 'SELECT `DefaultDir` FROM `Directory` WHERE `Directory` = ''CanonDir'' AND `Directory_Parent` = ''DawDir''' 'CANON|canon-664c780'
+        # Match the runtime package layout, excluding training-only inputs.
+        $profileData = Get-Content -LiteralPath "$PSScriptRoot/../../training/src/canon_profile.json" -Raw | ConvertFrom-Json -AsHashtable
+        $canon['graphs/report.json'] = '6e296326d7d9f570328296ef9e324fd74b0a6ada30280239e5199dd36163d6fc'
+        foreach ($key in $profileData.graph_sha256.Keys) {
+            $canon["graphs/$key.onnx"] = $profileData.graph_sha256[$key]
+        }
+        foreach ($key in $profileData.model_sha256.Keys) {
+            if ($key -like '*.yaml' -or $key -in 'out_acoustic_scaler_var.npy','out_timelag_scaler_var.npy') { continue }
+            $canon["model/$key"] = $profileData.model_sha256[$key]
+        }
+        if ($canon.Count -ne 23) { throw 'Unexpected Canon profile.' }
+        foreach ($folder in 'graphs','model') {
+            $id = if ($folder -eq 'graphs') { 'CanonGraphs' } else { 'CanonModel' }
+            Assert-MsiValue ('SELECT `DefaultDir` FROM `Directory` WHERE `Directory` = ''{0}Dir'' AND `Directory_Parent` = ''CanonDir''' -f $id) $folder
+            Assert-MsiValue ('SELECT `Directory_` FROM `Component` WHERE `Component` = ''{0}'' AND `KeyPath` = ''{0}Key''' -f $id) "${id}Dir"
+            Assert-MsiValue ('SELECT `Feature_` FROM `FeatureComponents` WHERE `Component_` = ''{0}''' -f $id) 'Main'
+            foreach ($path in $canon.Keys -like "$folder/*") {
+                $name = Split-Path -Leaf $path
+                if ($name -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]+$') { throw 'Invalid Canon filename.' }
+                $query = 'SELECT `FileName` FROM `File` WHERE `File` = ''{0}'' AND `Component_` = ''{1}''' -f $name.Replace('-','_'),$id
+                $view = Invoke-MsiMethod $db OpenView @($query)
+                Invoke-MsiMethod $view Execute
+                $row = Invoke-MsiMethod $view Fetch
+                if (!$row -or ((Get-MsiProperty $row StringData @(1)) -split '[|]')[-1] -cne $name) { throw "Incorrect MSI file: $name" }
+                Invoke-MsiMethod $view Close
+            }
+        }
+    }
+    $voiceFiles = @{ 'onnxruntime.dll'='ORT.dll'; 'daw_probe.dll'='PROBE.dll'; 'daw_world.dll'='WORLD.dll' }
+    foreach ($file in $voiceFiles.Keys) {
+        Assert-MsiValue ('SELECT `FileName` FROM `File` WHERE `File` = ''{0}'' AND `Component_` = ''Voice''' -f $file) "$($voiceFiles[$file])|$file"
+    }
+    Assert-MsiValue 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductCode''' '{60389272-3227-42E6-9480-15BEEB435E87}'
+    Assert-MsiValue 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductVersion''' '0.1.3'
+    Assert-MsiValue 'SELECT `File` FROM `File` WHERE `File` <> ''daw.exe'' AND `Component_` = ''Cli''' 'LICENSES.txt'
+    Assert-MsiValue 'SELECT `FileName` FROM `File` WHERE `File` = ''LICENSES.txt'' AND `Component_` = ''Cli''' 'LICENSES.txt'
+    Assert-MsiValue 'SELECT `Text` FROM `Control` WHERE `Dialog_` = ''Setup'' AND `Control` = ''Licenses'' AND `Type` = ''Text''' 'Sourceform CLI: AGPL-3.0-or-later. For license terms and third-party notices, see [DawDir]LICENSES.txt'
 } else {
+    Assert-MsiValue 'SELECT `File` FROM `File`' 'daw.exe'
     Assert-MsiValue 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductCode''' '{63FA9103-C34F-4E2B-BD7E-16BA4FA9047B}'
     Assert-MsiValue 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductVersion''' '0.1.0'
 }
@@ -110,7 +159,7 @@ if ($Wix) {
         $query = 'SELECT `Target` FROM `CustomAction` WHERE `Action` = ''{0}'' AND `Type` = 1538 AND `Source` = ''DawPathTool''' -f $action
         Assert-MsiValue $query "__msi-path $argument"
     }
-    Assert-MsiValue 'SELECT `VersionMax` FROM `Upgrade` WHERE `ActionProperty` = ''WIX_UPGRADE_DETECTED''' '0.1.2'
+    Assert-MsiValue 'SELECT `VersionMax` FROM `Upgrade` WHERE `ActionProperty` = ''WIX_UPGRADE_DETECTED''' '0.1.3'
     Assert-MsiValue 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action` = ''InstallInitialize''' '1500'
     Assert-MsiValue 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action` = ''InstallExecute'' AND `Condition` = ''NOT Installed''' '6500'
     Assert-MsiValue 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action` = ''RemoveExistingProducts'' AND `Condition` IS NULL' '6501'
@@ -127,7 +176,22 @@ if ($Wix) {
 }
 [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db)
 $verified = (New-Item -ItemType Directory -Path "$work/verified").FullName
-& "$env:SystemRoot/System32/expand.exe" '-R' $embedded $verified | Out-Null
+& "$env:SystemRoot/System32/expand.exe" $embedded '-F:*' $verified | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Cabinet extraction failed.' }
-& "$PSScriptRoot/check_payload.ps1" -Directory $verified -Binary $exe.FullName
+& "$PSScriptRoot/check_payload.ps1" -Directory $verified -Binary $exe.FullName -Wix:$Wix -Notices $Notices -Canon $canon
+if ($Wix) {
+    # expand.exe extracts cabinet identifiers flat. Reconstruct the verified MSI layout.
+    if ($canon.Count) {
+        foreach ($folder in 'graphs','model') {
+            New-Item -ItemType Directory -Path "$verified/canon-664c780/$folder" | Out-Null
+        }
+        foreach ($path in $canon.Keys) {
+            Move-Item -LiteralPath "$verified/$((Split-Path -Leaf $path).Replace('-','_'))" -Destination "$verified/canon-664c780/$path"
+        }
+    }
+    $dir = (New-Item -ItemType Directory -Path "$verified/voice-runtime-1").FullName
+    foreach ($file in $voiceFiles.Keys) {
+        Move-Item -LiteralPath "$verified/$file" -Destination $dir
+    }
+}
 Write-Output "$verified/daw.exe"

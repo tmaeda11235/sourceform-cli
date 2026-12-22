@@ -12,6 +12,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(windows)]
+mod isolated;
 mod stream;
 
 const MAX_EXE: u64 = 128 * 1024 * 1024;
@@ -43,6 +45,9 @@ impl Registration {
     }
 
     fn check(&self) -> Result<File> {
+        self.check_source(false)
+    }
+    fn check_source(&self, _stored: bool) -> Result<File> {
         let path = &self.executable;
         if !path.symlink_metadata()?.is_file() || path.canonicalize()? != *path {
             return Err(Error::invalid("worker path changed"));
@@ -53,11 +58,14 @@ impl Registration {
         {
             use std::os::windows::fs::OpenOptionsExt;
             // Never let CreateProcess interpret a batch file or infer an extension.
-            if !path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-            {
+            let valid = if _stored {
+                path.file_name() == Some(std::ffi::OsStr::new("plugin.bin"))
+            } else {
+                path.extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+            };
+            if !valid {
                 return Err(Error::invalid("expected worker .exe"));
             }
             options.share_mode(1); // FILE_SHARE_READ, deny writes/deletion through launch.
@@ -159,6 +167,13 @@ pub fn run(args: &[String]) -> Result<()> {
         }
     }
 
+    if cfg!(feature = "basic-release")
+        && !matches!(args,[_,flag,_,stream,..,last] if flag=="--track" && stream=="--stream" && last=="--registered")
+    {
+        return Err(Error::invalid(
+            "only isolated --registered workers are supported",
+        ));
+    }
     if matches!(args,[_,flag,_,stream,..] if flag=="--track" && stream=="--stream") {
         return stream::run(args);
     }

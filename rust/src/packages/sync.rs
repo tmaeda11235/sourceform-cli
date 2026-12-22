@@ -82,7 +82,15 @@ fn project_dir(song: &Path) -> Result<PathBuf> {
         .ok_or_else(|| bad("missing project directory"))
 }
 
-fn install(song: &Path, from: &Path, add: Option<(&str, &str)>) -> Result<usize> {
+fn install(
+    song: &Path,
+    from: &Path,
+    add: Option<(&str, &str)>,
+    register_only: bool,
+) -> Result<usize> {
+    if register_only && !add.is_some_and(|(id, _)| id.starts_with("fx/")) {
+        return Err(bad("--register-only requires pkg add fx/name@version"));
+    }
     let root = &project_dir(song)?;
     let mut cfg = Config::load(root)?;
     if let Some((id, version)) = add {
@@ -165,6 +173,10 @@ fn install(song: &Path, from: &Path, add: Option<(&str, &str)>) -> Result<usize>
     }
     if add.is_some() {
         save(root, &cfg)?;
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        if let Some((id, version)) = add.filter(|(id, _)| id.starts_with("fx/") && !register_only) {
+            super::trust::installed(root, id, version, checked(&cfg.packages, id)?)?;
+        }
     }
     Ok(staged.len())
 }
@@ -193,11 +205,20 @@ fn unregister(song: &Path, spec: &str) -> Result<()> {
 
 pub fn run(args: &[String]) -> Result<()> {
     let (add, options) = match args {
-        #[cfg(all(windows, target_arch = "x86_64", not(feature = "basic-release")))]
-        [cmd, op, action, spec, flag, song]
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        [cmd, op, action, spec, flag, song, extra @ ..]
             if cmd == "pkg" && op == "permission" && flag == "--project" =>
         {
-            return super::trust::run(&project_dir(Path::new(song))?, spec, action);
+            let expected = match extra {
+                [] => None,
+                [flag, key] if flag == "--target" => Some(key.as_str()),
+                _ => {
+                    return Err(bad(
+                        "expected --target followed by the value from pkg permission status",
+                    ))
+                }
+            };
+            return super::trust::run(&project_dir(Path::new(song))?, spec, action, expected);
         }
         [cmd, op, spec, flag, song] if cmd == "pkg" && op == "remove" && flag == "--project" => {
             return unregister(Path::new(song), spec)
@@ -216,6 +237,12 @@ pub fn run(args: &[String]) -> Result<()> {
             ))
         }
     };
+    let register_only = options.first().is_some_and(|s| s == "--register-only");
+    let options = if register_only {
+        &options[1..]
+    } else {
+        options
+    };
     let mut flags = BTreeMap::new();
     for pair in options.chunks(2) {
         let [key,value]=pair else{return Err(bad("missing package option value"))};
@@ -230,7 +257,7 @@ pub fn run(args: &[String]) -> Result<()> {
         .get("--project")
         .ok_or_else(|| bad("missing --project"))?;
     let from = flags.get("--from").ok_or_else(|| bad("missing --from"))?;
-    let changed = install(song, from, add)?;
+    let changed = install(song, from, add, register_only)?;
     println!("changed={changed}");
     Ok(())
 }

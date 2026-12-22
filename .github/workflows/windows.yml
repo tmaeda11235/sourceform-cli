@@ -1,16 +1,17 @@
-name: Windows GNU basic release
+name: Windows GNU
 
 "on":
   push:
     branches: [main]
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 jobs:
-  package:
-    if: github.repository == 'tmaeda11235/sourceform-cli' && github.ref == 'refs/heads/main'
+  check:
+    if: github.repository == 'tmaeda11235/sourceform-cli' && github.event_name == 'push'
     runs-on: windows-2022
     defaults:
       run:
@@ -22,6 +23,109 @@ jobs:
 
       - name: Require the GNU source snapshot
         run: |
+          if ((& ./tools/windows/release_path.ps1).Target -ne 'x86_64-pc-windows-gnu' -or
+              !(Test-Path './THIRD-PARTY-NOTICES/README.txt') -or
+              (Test-Path './planning') -or (Test-Path './vendor')) {
+            throw 'This workflow is for the GNU release snapshot only.'
+          }
+
+      - name: Check the published sources and render a first song
+        working-directory: rust
+        env:
+          RUSTUP_TOOLCHAIN: 1.70.0-x86_64-pc-windows-gnu
+          RUSTFLAGS: -Clink-self-contained=yes
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rustfmt,clippy --no-self-update
+          $gnu = rustc --print sysroot
+          $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$gnu/lib/rustlib/x86_64-pc-windows-gnu/bin/self-contained/x86_64-w64-mingw32-gcc.exe"
+          # The public snapshot omits private integration targets and unit test fixtures.
+          rustfmt --edition 2021 --check src/lib.rs src/main.rs build.rs
+          cargo fmt --manifest-path ../fx-sdk/Cargo.toml --check
+          cargo clippy --locked --features basic-release --lib --bins -- -D warnings
+          cargo clippy --manifest-path ../fx-sdk/Cargo.toml --locked --all-targets -- -D warnings
+          cargo test --manifest-path ../fx-sdk/Cargo.toml --locked
+          cargo build --locked --features basic-release --bin daw
+          & ../tools/windows/ci/build.ps1 -SmokeOnly -Binary ./target/debug/daw.exe
+
+  canon:
+    if: github.repository == 'tmaeda11235/sourceform-cli' && github.event_name == 'release' && github.event.action == 'published'
+    runs-on: ubuntu-22.04
+    outputs:
+      artifact: ${{ steps.save.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Convert verified Canon inputs for the matching Windows release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -f THIRD-PARTY-NOTICES/README.txt
+          test ! -e planning
+          python3 -m pip install --target "$RUNNER_TEMP/uv" --no-deps uv==0.9.20
+          export PATH="$RUNNER_TEMP/uv/bin:$PATH"
+          bash training/setup_canon.sh "$RUNNER_TEMP/canon-env"
+          "$RUNNER_TEMP/canon-env/bin/python" -s -B training/src/pack_canon.py "$RUNNER_TEMP/canon-source" "$RUNNER_TEMP/canon-output" --managed --fetch
+          test "$(find "$RUNNER_TEMP/canon-output" -type f | wc -l)" -eq 23
+
+      # Only the managed model and graphs may cross jobs. Never upload source weights.
+      - name: Stage the 23 checked MSI inputs for one day
+        id: save
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canon-msi-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/canon-output/graphs/bap-step.onnx
+            ${{ runner.temp }}/canon-output/graphs/bap.onnx
+            ${{ runner.temp }}/canon-output/graphs/duration.onnx
+            ${{ runner.temp }}/canon-output/graphs/lf0.onnx
+            ${{ runner.temp }}/canon-output/graphs/mgc-step.onnx
+            ${{ runner.temp }}/canon-output/graphs/mgc.onnx
+            ${{ runner.temp }}/canon-output/graphs/report.json
+            ${{ runner.temp }}/canon-output/graphs/timelag.onnx
+            ${{ runner.temp }}/canon-output/graphs/vuv.onnx
+            ${{ runner.temp }}/canon-output/model/in_acoustic_scaler_min.npy
+            ${{ runner.temp }}/canon-output/model/in_acoustic_scaler_scale.npy
+            ${{ runner.temp }}/canon-output/model/in_duration_scaler_min.npy
+            ${{ runner.temp }}/canon-output/model/in_duration_scaler_scale.npy
+            ${{ runner.temp }}/canon-output/model/in_timelag_scaler_min.npy
+            ${{ runner.temp }}/canon-output/model/in_timelag_scaler_scale.npy
+            ${{ runner.temp }}/canon-output/model/out_acoustic_scaler_mean.npy
+            ${{ runner.temp }}/canon-output/model/out_acoustic_scaler_scale.npy
+            ${{ runner.temp }}/canon-output/model/out_duration_scaler_mean.npy
+            ${{ runner.temp }}/canon-output/model/out_duration_scaler_scale.npy
+            ${{ runner.temp }}/canon-output/model/out_duration_scaler_var.npy
+            ${{ runner.temp }}/canon-output/model/out_timelag_scaler_mean.npy
+            ${{ runner.temp }}/canon-output/model/out_timelag_scaler_scale.npy
+            ${{ runner.temp }}/canon-output/model/qst.hed
+
+  package:
+    if: github.repository == 'tmaeda11235/sourceform-cli' && github.event_name == 'release' && github.event.action == 'published'
+    needs: canon
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      artifact: ${{ steps.save.outputs.artifact-id }}
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Require the GNU source snapshot
+        run: |
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Unexpected checkout.' }
           if ((& ./tools/windows/release_path.ps1).Target -ne 'x86_64-pc-windows-gnu' -or
               !(Test-Path './THIRD-PARTY-NOTICES/README.txt') -or
               (Test-Path './planning') -or (Test-Path './vendor')) {
@@ -46,7 +150,18 @@ jobs:
           }
           Expand-Archive -LiteralPath $zip -DestinationPath "$tools/wix314"
 
-      - name: Build MSI, verify the embedded CLI and prepare notices
+      - name: Retrieve the matched Canon package from this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.canon.outputs.artifact }}
+        run: |
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $api = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts"
+          $zip = Join-Path $env:RUNNER_TEMP 'canon.zip'
+          Invoke-WebRequest "$api/$env:ARTIFACT_ID/zip" -Headers $headers -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/canon-output"
+
+      - name: Build MSI with notices and verify the embedded CLI
         env:
           SOURCEFORM_RUNNER: ${{ runner.environment }}
         run: |
@@ -54,16 +169,55 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'sourceform-output'
           $gnu = rustc +1.70.0-x86_64-pc-windows-gnu --print sysroot
           if ($LASTEXITCODE) { throw 'GNU sysroot unavailable.' }
-          & ./tools/windows/ci/build.ps1 -GnuRoot $gnu -CargoWix "$tools/bin/cargo-wix.exe" -WixBin "$tools/wix314" -Output $out -Revision $env:GITHUB_SHA
+          & ./tools/windows/ci/build.ps1 -GnuRoot $gnu -CargoWix "$tools/bin/cargo-wix.exe" -WixBin "$tools/wix314" -Output $out -Revision $env:GITHUB_SHA -VoiceModel "$env:RUNNER_TEMP/canon-output"
           "### SHA-256 for $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
           Get-Content "$out/artifacts/SHA256SUMS.txt" | ForEach-Object { "    $_" } >> $env:GITHUB_STEP_SUMMARY
 
-      - name: Save the verified pair and checksums
+      - name: Save the verified MSI and checksum
+        id: save
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Sourceform-CLI-Windows-x64-${{ github.sha }}
+          name: Sourceform-CLI-Windows-x64-${{ github.sha }}-${{ github.run_attempt }}
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/sourceform-output/artifacts/Sourceform-CLI-x64.msi
-            ${{ runner.temp }}/sourceform-output/artifacts/Sourceform-CLI-0.1.0-notices.zip
             ${{ runner.temp }}/sourceform-output/artifacts/SHA256SUMS.txt
+
+  attach:
+    needs: package
+    runs-on: windows-2022
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Attach the verified files to the published release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          ARTIFACT_ID: ${{ needs.package.outputs.artifact }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $api = "https://api.github.com/repos/$env:GITHUB_REPOSITORY"
+          $release = Invoke-RestMethod "$api/releases/$env:RELEASE_ID" -Headers $headers
+          if ($release.draft -or $release.tag_name -cne $env:RELEASE_TAG -or
+              $env:GITHUB_REF -cne "refs/tags/$env:RELEASE_TAG") { throw 'Release changed.' }
+          $ref = [Uri]::EscapeDataString("tags/$env:RELEASE_TAG")
+          $commit = Invoke-RestMethod "$api/commits/$ref" -Headers $headers
+          if ($commit.sha -cne $env:GITHUB_SHA) { throw 'Tag moved.' }
+          $names = 'Sourceform-CLI-x64.msi', 'SHA256SUMS.txt'
+          foreach ($name in $names) {
+            if ($name -in $release.assets.name) { throw "Asset already exists: $name" }
+          }
+          Invoke-WebRequest "$api/actions/artifacts/$env:ARTIFACT_ID/zip" -Headers $headers -OutFile build.zip
+          Expand-Archive build.zip -DestinationPath files
+          $hash = (Get-FileHash files/Sourceform-CLI-x64.msi).Hash.ToLowerInvariant()
+          if ((Get-Content files/SHA256SUMS.txt -Raw).TrimEnd() -cne "$hash  Sourceform-CLI-x64.msi") {
+            throw 'Checksum mismatch.'
+          }
+          $upload = "https://uploads.github.com/repos/$env:GITHUB_REPOSITORY/releases/$env:RELEASE_ID/assets"
+          foreach ($name in $names) {
+            Invoke-RestMethod "${upload}?name=$name" -Method Post -Headers $headers -InFile "files/$name" -ContentType application/octet-stream
+          }

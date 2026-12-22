@@ -3,6 +3,7 @@ pub mod audio;
 pub mod diagnose;
 pub mod fx_sdk;
 pub mod instrument;
+mod noise;
 pub mod packages;
 pub mod regression;
 pub mod sampler;

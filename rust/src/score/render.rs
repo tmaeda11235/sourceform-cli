@@ -12,15 +12,6 @@ use std::f64::consts::{FRAC_PI_4, TAU};
 
 const RATE: f64 = 44100.;
 
-// Two independent uniform variates mapped to a Gaussian. Each hat restarts the same sequence.
-fn noise(state: &mut u32) -> f64 {
-    let mut uniform = || {
-        *state = state.wrapping_mul(1664525).wrapping_add(1013904223);
-        (f64::from(*state) + 0.5) / 4294967296.
-    };
-    (-2. * uniform().ln()).sqrt() * (TAU * uniform()).cos()
-}
-
 fn builtin(event: &Event) -> Result<StereoBuffer> {
     let rate = SampleRate::new(RATE as u32)?;
     let voice = event.voice.as_str();
@@ -43,7 +34,7 @@ fn builtin(event: &Event) -> Result<StereoBuffer> {
         let sample = match voice {
             "kick" => (TAU * (49. * t + 3.2 * (1. - (-45. * t).exp()))).sin() * (-9. * t).exp(),
             "hat" => {
-                let next = noise(&mut seed);
+                let next = crate::noise::normal(&mut seed);
                 let diff = next - previous;
                 previous = next;
                 0.13 * diff * (-58. * t).exp()
@@ -193,6 +184,10 @@ impl Project {
                 }
             }
         }
+        Self::finish_stem(track, frames)
+    }
+
+    pub(super) fn finish_stem(track: &Track, mut frames: Vec<[f64; 2]>) -> Result<StereoBuffer> {
         super::fx::process(track, &mut frames)?;
         process(track, &mut frames);
         StereoBuffer::new(SampleRate::new(RATE as u32)?, frames)

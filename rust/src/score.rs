@@ -22,7 +22,7 @@ mod quality;
 mod recordings;
 mod render;
 pub mod serve;
-#[cfg(not(feature = "basic-release"))]
+#[cfg(any(not(feature = "basic-release"), all(windows, target_arch = "x86_64")))]
 pub mod worker;
 use crate::{audio::StereoBuffer, Error, Result};
 use std::{
@@ -34,7 +34,7 @@ use toml::{value::Table, Value};
 
 #[derive(Debug)]
 pub struct Score {
-    #[cfg(not(feature = "basic-release"))]
+    #[cfg(any(not(feature = "basic-release"), all(windows, target_arch = "x86_64")))]
     worker_schemas: serde_json::Value,
     pub recordings: Vec<Recording>,
     // Local placements paired with section lengths, including unused definitions.
@@ -261,15 +261,18 @@ impl Project {
         let (doc, definitions) = sources(&path, root)?;
         let mut score = compiler::compile_with(&doc, &definitions)?;
         let (aliases, packages) = crate::packages::resolve(root, &path)?;
-        #[cfg(not(feature = "basic-release"))]
+        #[cfg(any(not(feature = "basic-release"), all(windows, target_arch = "x86_64")))]
         {
             let mut schemas = serde_json::json!({});
             for (id, v) in packages.iter().filter(|(k, _)| k.starts_with("fx/")) {
                 schemas[id] = serde_json::json!({"version":v.get("version"),"parameters":v.get("parameters"),"presets":v.get("presets")});
+                if let Some(input) = v.get("input") {
+                    schemas[id]["input"] = serde_json::json!(input);
+                }
             }
             score.worker_schemas = schemas;
         }
-        let stages = crate::packages::settings::stages(&doc, score.bpm, &packages)?;
+        let stages = crate::packages::settings::stages(&doc, &score, &packages)?;
         for track in &mut score.tracks {
             track.workers = stages.get(&track.name).cloned().unwrap_or_default();
         }

@@ -1,4 +1,4 @@
-//! Yoko's MDN timing adjustment, on a 5 ms grid.
+//! MDN timing adjustment, on a 5 ms grid.
 use super::scalers::{read_array, Scaler, Stage};
 use crate::{Error, Result};
 use std::path::Path;
@@ -45,6 +45,16 @@ pub fn yoko(
 ) -> Result<Vec<(u64, u64)>> {
     let lag = Scaler::yoko(root, Stage::Timelag)?.denormalize(lag_mean)?;
     let mean = Scaler::yoko(root, Stage::Duration)?.denormalize(duration_mean)?;
+    predicted(root, labels, &lag, &mean, duration_sigma)
+}
+
+pub(super) fn predicted(
+    root: &Path,
+    labels: &[(String, u64, u64)],
+    lag: &[f64],
+    mean: &[f64],
+    duration_sigma: &[f32],
+) -> Result<Vec<(u64, u64)>> {
     let var = read_array(
         &root.join("model/out_duration_scaler_var.npy"),
         "1,",
@@ -58,7 +68,7 @@ pub fn yoko(
         .iter()
         .map(|&v| (f64::from(v * v) * var).max(1e-14))
         .collect();
-    adjust(labels, &lag, &mean, &variance)
+    adjust(labels, lag, mean, &variance)
 }
 
 fn adjust(
@@ -73,7 +83,7 @@ fn adjust(
         || lag.iter().chain(mean).any(|v| !v.is_finite())
         || variance.iter().any(|v| !v.is_finite() || *v <= 0.)
     {
-        return Err(Error::invalid("invalid yoko timing predictions"));
+        return Err(Error::invalid("invalid timing predictions"));
     }
     let mut notes = Vec::new();
     let mut previous = None;

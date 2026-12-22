@@ -35,8 +35,8 @@ if ($dynamic) {
 }
 
 # Check the basic build before packaging. Old installed versions remain valid migration inputs.
-if ($ForDistribution -and ![Text.Encoding]::ASCII.GetString($pe).Contains('external FX disabled in basic release')) {
-    throw 'Expected a basic release without external FX. Rebuild with tools/windows/build_release.ps1.'
+if ($ForDistribution -and ![Text.Encoding]::ASCII.GetString($pe).Contains('only isolated --registered workers are supported')) {
+    throw 'Expected a build restricted to isolated, registered workers. Rebuild with tools/windows/build_release.ps1.'
 }
 
 if ($ForDistribution) {

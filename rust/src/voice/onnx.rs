@@ -24,9 +24,21 @@ type Probe = unsafe extern "C" fn(
 ) -> i32;
 
 mod score;
+mod static_world;
 pub(crate) use score::render_command;
 pub use score::render_score;
 pub(crate) use score::runtime;
+pub use static_world::StaticSession;
+
+// The static WORLD path needs duration variance only. Training YAML and
+// the remaining variances are part of the development reference package.
+fn reference_only(name: &str) -> bool {
+    name.ends_with(".yaml")
+        || matches!(
+            name,
+            "out_acoustic_scaler_var.npy" | "out_timelag_scaler_var.npy"
+        )
+}
 
 struct Module(*mut c_void);
 

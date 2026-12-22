@@ -1,6 +1,20 @@
-//! The fixed HTS question grammar used by the Yoko reference package.
+//! Fixed HTS question layouts used by the Yoko and static WORLD profiles.
 use crate::{packages, Error, Result};
 use std::path::Path;
+
+#[derive(Clone, Copy)]
+pub(super) struct Layout {
+    pub width: usize,
+    pub pitch: usize,
+}
+pub(super) const YOKO: Layout = Layout {
+    width: 331,
+    pitch: 285,
+};
+pub(super) const ETK: Layout = Layout {
+    width: 278,
+    pitch: 263,
+};
 
 enum Kind {
     Note,
@@ -14,28 +28,33 @@ struct Numeric<'a> {
     kind: Kind,
 }
 
+// Sinsy spells altered pitches as flats, independent of Score spelling.
+const NOTES: [&str; 12] = [
+    "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B",
+];
+const MIDI: std::ops::RangeInclusive<u8> = 21..=127;
+
+pub(super) fn note_fields(midi: u8) -> Result<(String, String)> {
+    if !MIDI.contains(&midi) {
+        return Err(Error::invalid(format!(
+            "unsupported yoko MIDI {midi}; expected 21..127 after transpose"
+        )));
+    }
+    let key = midi % 12;
+    Ok((
+        format!("{}{}", NOTES[usize::from(key)], midi / 12 - 1),
+        key.to_string(),
+    ))
+}
+
 fn note(value: &str) -> Option<u8> {
     let (octave, name) = value.as_bytes().split_last()?;
     if !octave.is_ascii_digit() {
         return None;
     }
-    let pitch = match name {
-        b"C" => 0,
-        b"Db" => 1,
-        b"D" => 2,
-        b"Eb" => 3,
-        b"E" => 4,
-        b"F" => 5,
-        b"Gb" => 6,
-        b"G" => 7,
-        b"Ab" => 8,
-        b"A" => 9,
-        b"Bb" => 10,
-        b"B" => 11,
-        _ => return None,
-    };
+    let pitch = NOTES.iter().position(|n| n.as_bytes() == name)? as u8;
     let midi = (*octave - b'0' + 1) * 12 + pitch;
-    (21..=127).contains(&midi).then_some(midi)
+    MIDI.contains(&midi).then_some(midi)
 }
 
 impl<'a> Numeric<'a> {
@@ -90,7 +109,7 @@ impl<'a> Numeric<'a> {
     }
 }
 
-fn extract(table: &str, labels: &[(String, u64, u64)]) -> Result<Vec<f64>> {
+fn extract(layout: Layout, table: &str, labels: &[(String, u64, u64)]) -> Result<Vec<f64>> {
     if labels.is_empty() || labels.len() > 8192 {
         return Err(Error::invalid("invalid phone count"));
     }
@@ -122,17 +141,17 @@ fn extract(table: &str, labels: &[(String, u64, u64)]) -> Result<Vec<f64>> {
             _ => return Err(Error::invalid("unknown HTS question type")),
         }
     }
-    if binary.len() != 285
-        || numeric.len() != 46
+    if binary.len() != layout.pitch
+        || numeric.len() != layout.width - layout.pitch
         || numeric
             .iter()
             .take(3)
             .map(|q| q.left)
             .ne(["/D:", "/E:", "/F:"])
     {
-        return Err(Error::invalid("unexpected Yoko question layout"));
+        return Err(Error::invalid("unexpected HTS question layout"));
     }
-    let mut out = Vec::with_capacity(labels.len() * 331);
+    let mut out = Vec::with_capacity(labels.len() * layout.width);
     for (label, _, _) in labels {
         if !label.is_ascii() || label.len() > 4096 || !label.contains("/E:") {
             return Err(Error::invalid("expected full-context HTS label"));
@@ -154,8 +173,21 @@ fn extract(table: &str, labels: &[(String, u64, u64)]) -> Result<Vec<f64>> {
 /// Convert HTS context labels to Yoko's raw phone matrix in row-major order.
 /// The caller supplies the already inspected package root.
 pub fn yoko(root: &Path, labels: &[(String, u64, u64)]) -> Result<Vec<f64>> {
+    load(YOKO, root, labels)
+}
+
+pub(super) fn load(layout: Layout, root: &Path, labels: &[(String, u64, u64)]) -> Result<Vec<f64>> {
     let table = packages::read(&root.join("model/qst.hed"), 1 << 20)?;
+    if layout.width == ETK.width {
+        use sha2::{Digest, Sha256};
+        if format!("{:x}", Sha256::digest(&table))
+            != "4032badd9b14337ae38e0cdb7cdbe6e974a3c0707a1f20b7f75967df6314b2d2"
+        {
+            return Err(Error::invalid("expected ETK v2.0.0 questions"));
+        }
+    }
     extract(
+        layout,
         std::str::from_utf8(&table).map_err(|_| Error::invalid("expected UTF-8 questions"))?,
         labels,
     )
@@ -164,6 +196,22 @@ pub fn yoko(root: &Path, labels: &[(String, u64, u64)]) -> Result<Vec<f64>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hts_pitch_round_trip() -> Result<()> {
+        for midi in 21..=127 {
+            let (name, key) = note_fields(midi)?;
+            assert_eq!(note(&name), Some(midi));
+            assert_eq!(key, (midi % 12).to_string());
+        }
+        for midi in [20, 128] {
+            assert!(note_fields(midi)
+                .unwrap_err()
+                .to_string()
+                .contains("21..127"));
+        }
+        Ok(())
+    }
 
     #[test]
     fn numeric_questions() -> Result<()> {
@@ -184,9 +232,9 @@ mod tests {
         let mut table =
             String::from("CQS D {/D:(\\NOTE)!}\nCQS E {/E:(\\NOTE)]}\nCQS F {/F:(\\NOTE)#}\n");
         table.push_str(&"QS silence {*-pau+*,*-sil+*}\n".repeat(285));
-        assert!(extract(&table, &labels).is_err());
+        assert!(extract(YOKO, &table, &labels).is_err());
         table.push_str(&"CQS count {!(\\d+)@}\n".repeat(43));
-        let row = extract(&table, &labels).unwrap();
+        let row = extract(YOKO, &table, &labels).unwrap();
         assert_eq!(&row[284..289], &[1., -1., 60., -1., -1.]);
     }
 }
@@ -211,7 +259,7 @@ mod fixtures {
         let expected = crate::voice::scalers::read_array(
             &graphs.join("scalers/phone.npy"),
             &format!("{}, 331", labels.len()),
-            labels.len() * 331,
+            labels.len() * YOKO.width,
             true,
         )?;
         assert_eq!(expected.len(), actual.len());

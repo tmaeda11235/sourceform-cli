@@ -279,9 +279,13 @@ fn apply_vocals(score: &mut Score, vocals: &Vocals) -> Result<()> {
     Ok(())
 }
 
-/// A single unaccompanied phrase for the research Yoko front end. Use the
-/// same notation compiler and syllable indexing as score notes.
-pub(crate) fn vocal_phrase(path: &Path, track: &str) -> Result<Vec<(u8, String, usize)>> {
+pub(crate) struct VocalPhrase {
+    pub bpm: usize,
+    pub notes: Vec<(u8, String, usize)>,
+}
+
+/// Use the same notation compiler and syllable indexing as score notes.
+pub(crate) fn vocal_phrase(path: &Path, track: &str, static_world: bool) -> Result<VocalPhrase> {
     if path.symlink_metadata()?.is_symlink() {
         return Err(Error::invalid("linked score"));
     }
@@ -294,7 +298,19 @@ pub(crate) fn vocal_phrase(path: &Path, track: &str) -> Result<Vec<(u8, String, 
     let vocals = extract_vocals(&mut doc)?;
     let mut score = compiler::compile(&doc)?;
     apply_vocals(&mut score, &vocals)?;
-    if score.bpm != 120. || score.beats_per_bar != 4 || !(1..=2).contains(&score.bars) {
+    if static_world {
+        // The Score compiler bounds BPM to 30..=300. HTS encodes integer
+        // tempo, and a minute contains 12,000 frames on the 5 ms grid.
+        if score.beats_per_bar != 4 || score.bpm.fract() != 0. || 12_000 % score.bpm as u64 != 0 {
+            return Err(Error::invalid(
+                "expected 4/4 and integer BPM with a whole number of 5 ms frames per beat",
+            ));
+        }
+        // The predicted length is checked again against the actual noise pack.
+        if score.bars > 8192 / (4 * (12_000 / score.bpm as u64)) {
+            return Err(Error::invalid("static WORLD score exceeds 8192 frames"));
+        }
+    } else if score.bpm != 120. || score.beats_per_bar != 4 || !(1..=2).contains(&score.bars) {
         return Err(Error::invalid("expected one or two bars of 4/4 at 120 BPM"));
     }
     if score.tracks.len() != 1
@@ -354,7 +370,10 @@ pub(crate) fn vocal_phrase(path: &Path, track: &str) -> Result<Vec<(u8, String, 
             "expected a vocal phrase with one beat of rest at either end",
         ));
     }
-    Ok(phrase)
+    Ok(VocalPhrase {
+        bpm: score.bpm as usize,
+        notes: phrase,
+    })
 }
 
 fn notes(score: &Score, defs: &Definitions, selection: &Selection, vocals: &Vocals) -> Value {

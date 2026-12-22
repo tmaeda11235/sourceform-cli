@@ -1,8 +1,11 @@
-//! Local development fixture only. No downloaded manifests or model-provided code.
+//! Managed loading from compiled catalogs. No downloaded manifests or model-provided code.
 use super::super::{LoadLibraryExW, Module};
 use super::runtime::{self, lock, verify};
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
 use super::{measured, Rendered};
-use crate::{voice, Error, Result};
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
+use crate::voice;
+use crate::{Error, Result};
 use std::{
     fs::File,
     io,
@@ -14,10 +17,19 @@ use std::{
     ptr,
 };
 
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
 pub(super) const VERSION: &str = "voice-runtime-trial-1";
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
 const REFERENCE: &str = "1d935927943beed55f5df7013406f68973ab061d49766f06792ecb68c026dfba";
 
+#[cfg(any(feature = "voice-runtime-trial", feature = "basic-release"))]
+const ORT: (&str, &str) = (
+    "onnxruntime.dll",
+    "4cb41e89b8bf30578e1dd95e9c40292d61974a4bfcd666409302c4f0c5aa8ce0",
+);
+
 // In dependency order. Use the verified x64 VC redistributables with static-CRT daw.
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
 pub(super) const DLLS: &[(&str, &str)] = &[
     (
         "vcruntime140.dll",
@@ -35,10 +47,7 @@ pub(super) const DLLS: &[(&str, &str)] = &[
         "msvcp140_1.dll",
         "bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d",
     ),
-    (
-        "onnxruntime.dll",
-        "4cb41e89b8bf30578e1dd95e9c40292d61974a4bfcd666409302c4f0c5aa8ce0",
-    ),
+    ORT,
     (
         "daw_probe.dll",
         "7a73548821035c1add6169db45e22cc25bc85ac396c4908d62f9af859a6b219b",
@@ -48,6 +57,134 @@ pub(super) const DLLS: &[(&str, &str)] = &[
         "86796687f725eef5829148182398ca2808bb684f1ea020687ec6a2642e66ec0b",
     ),
 ];
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
+pub(super) const STATIC_VERSION: &str = "voice-runtime-trial-2";
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
+pub(super) const STATIC_DLLS: &[(&str, &str)] = &[
+    DLLS[0],
+    DLLS[1],
+    DLLS[2],
+    DLLS[3],
+    DLLS[4],
+    (
+        "daw_probe.dll",
+        "81b458f619cab58a3f085896dec49350560ebb00b9586f5b25f0d237fdc3dfb7",
+    ),
+    (
+        "daw_world.dll",
+        "c667ba26ac10ad16a1dba4e8b98a494319ce9712d45e3a08c55949f90c4af3db",
+    ),
+];
+
+mod system_crt;
+pub(super) use system_crt::preflight;
+
+#[cfg(feature = "basic-release")]
+pub(super) const SYSTEM_VERSION: &str = "voice-runtime-1";
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
+pub(super) const SYSTEM_VERSION: &str = "voice-runtime-trial-3";
+#[cfg(any(feature = "basic-release", feature = "voice-runtime-trial"))]
+pub(super) const SYSTEM_DLLS: &[(&str, &str)] = &[
+    ORT,
+    (
+        "daw_probe.dll",
+        #[cfg(all(feature = "basic-release", ci_voice))]
+        env!("DAW_PROBE_SHA256"),
+        #[cfg(not(all(feature = "basic-release", ci_voice)))]
+        "2b95a0ce2a238bcce5613bf177934f19db61f3338afd43ad89a335a37691f49d",
+    ),
+    (
+        "daw_world.dll",
+        #[cfg(all(feature = "basic-release", ci_voice))]
+        env!("DAW_WORLD_SHA256"),
+        #[cfg(not(all(feature = "basic-release", ci_voice)))]
+        "a212cd8e8fd5607988920e31d18b60679107be507b864a22fa78b422095dfdb1",
+    ),
+];
+
+pub(super) struct StaticRuntime {
+    pub root: std::path::PathBuf,
+    pub extra: Option<std::path::PathBuf>,
+    pub ort: std::path::PathBuf,
+    pub world: std::path::PathBuf,
+    _modules: Vec<Module>,
+    _locks: Vec<File>,
+}
+
+pub(super) fn static_runtime(
+    versions: &[&str],
+    reference_draws: bool,
+    root: &Path,
+    graphs: &Path,
+    extra: Option<(&Path, &str)>,
+) -> Result<StaticRuntime> {
+    let exe = std::env::current_exe()?.canonicalize()?;
+    if exe.with_extension("exe.local").try_exists()? {
+        return Err(Error::invalid(
+            "DLL redirection is not supported for managed voice",
+        ));
+    }
+    let (version, dir, files) = runtime::installed(versions)?
+        .ok_or_else(|| Error::invalid(runtime::repair_hint(versions[0])))?;
+    let restore = runtime::repair_hint(&version);
+    let system = runtime::system_dependencies(files);
+    #[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
+    let bundled = version == STATIC_VERSION;
+    #[cfg(any(not(feature = "voice-runtime-trial"), feature = "basic-release"))]
+    let bundled = false;
+    if !system && !bundled {
+        return Err(Error::invalid("unsupported managed voice runtime layout"));
+    }
+    let mut locks = vec![lock(root, true)?];
+    let root = root.canonicalize()?;
+    let extra = if let Some((requested, digest)) = extra {
+        const HASH: &str = "8e6e5aa02a27e50775c6ae10136e83205df45596a75e880b57d358e1ce63d624";
+        let dir = root.with_file_name("extra-lengths");
+        if digest != HASH || requested.canonicalize()? != dir {
+            return Err(Error::invalid(
+                "expected the pinned extra-lengths beside the static trial package",
+            ));
+        }
+        locks.push(lock(&dir, true)?);
+        verify(&dir, &[("noise.json", HASH)], &mut locks)?;
+        for frames in ["480", "1200"] {
+            let rows = dir.join(frames);
+            locks.push(lock(&rows, true)?);
+            for name in ["mask.npy", "mgc.npy", "bap.npy"] {
+                locks.push(lock(&rows.join(name), false)?);
+            }
+        }
+        Some(dir)
+    } else {
+        None
+    };
+    if graphs.canonicalize()? != root.join("graphs").canonicalize()? {
+        return Err(Error::invalid(
+            "expected --graphs inside the pinned static trial package",
+        ));
+    }
+    locks.extend(runtime::model::CANON.checked_draws(&root, reference_draws)?);
+    let checked = runtime::check(&dir, files).map_err(|e| recovery(e, &restore))?;
+    let mut modules = if system {
+        system_crt::load_checked(&mut locks)?
+    } else {
+        Vec::new()
+    };
+    modules.extend(
+        load(&dir, &checked[1..], files.iter().map(|f| f.0)).map_err(|e| recovery(e, &restore))?,
+    );
+    locks.extend(checked);
+    Ok(StaticRuntime {
+        extra,
+        root,
+        ort: dir.join("daw_probe.dll"),
+        world: dir.join("daw_world.dll"),
+        _modules: modules,
+        _locks: locks,
+    })
+}
+
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
 const GRAPHS: &[(&str, &str)] = &[
     (
         "report.json",
@@ -156,8 +293,12 @@ fn check_loaded(module: &Module, checked: &File, name: &str) -> Result<()> {
 
 // Reject already-loaded modules (including dynamic CRT) instead of silently
 // reusing another copy. Only verified absolute paths and System32 are searched.
-fn load(runtime: &Path, checked: &[File]) -> Result<Vec<Module>> {
-    for &(name, _) in DLLS {
+fn load(
+    runtime: &Path,
+    checked: &[File],
+    dlls: impl Iterator<Item = &'static str> + Clone,
+) -> Result<Vec<Module>> {
+    for name in dlls.clone() {
         let wide: Vec<_> = name.encode_utf16().chain(Some(0)).collect();
         // SAFETY: live NUL-terminated name; the borrowed handle is not dereferenced.
         if !unsafe { GetModuleHandleW(wide.as_ptr()) }.is_null() {
@@ -167,7 +308,7 @@ fn load(runtime: &Path, checked: &[File]) -> Result<Vec<Module>> {
         }
     }
     let mut modules = Vec::new();
-    for (&(name, _), file) in DLLS.iter().zip(checked) {
+    for (name, file) in dlls.zip(checked) {
         let wide: Vec<_> = runtime
             .join(name)
             .as_os_str()
@@ -190,7 +331,7 @@ fn load(runtime: &Path, checked: &[File]) -> Result<Vec<Module>> {
     Ok(modules)
 }
 
-fn recovery(err: Error, action: &str) -> Error {
+pub(super) fn recovery(err: Error, action: &str) -> Error {
     let reason = match err {
         Error::InvalidInput(message) => message,
         Error::Io(error) => error.to_string(),
@@ -198,6 +339,7 @@ fn recovery(err: Error, action: &str) -> Error {
     Error::invalid(format!("{reason}; {action}"))
 }
 
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
 pub(super) fn render(
     song: &Path,
     track: &str,
@@ -214,10 +356,12 @@ pub(super) fn render(
     let executable = std::env::current_exe()?.canonicalize()?;
     if executable.with_extension("exe.local").try_exists()? {
         return Err(Error::invalid(
-            "DLL redirection is not supported in the runtime trial",
+            "DLL redirection is not supported for managed voice",
         ));
     }
-    let runtime = runtime::installed()?.unwrap_or_else(|| executable.with_file_name(VERSION));
+    let runtime = runtime::installed(&[VERSION])?
+        .map(|(_, dir, _)| dir)
+        .unwrap_or_else(|| executable.with_file_name(VERSION));
     let reference = reference.canonicalize()?;
     let graphs = graphs.canonicalize()?;
     for dir in [&reference, &graphs] {
@@ -239,7 +383,7 @@ pub(super) fn render(
         )
     };
     let checked = runtime::check(&runtime, DLLS).map_err(recover)?;
-    let _modules = load(&runtime, &checked[1..]).map_err(recover)?;
+    let _modules = load(&runtime, &checked[1..], DLLS.iter().map(|f| f.0)).map_err(recover)?;
     // SAFETY: file handles and the preloaded native modules remain live for
     // both the validation pass and Score pass. No user-selected code is run.
     unsafe {

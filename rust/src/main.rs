@@ -152,11 +152,11 @@ fn run() -> Result<()> {
         Some((cmd, [action, rest @ ..])) if cmd == "score" && action == "preview" => {
             daw::score::preview::run(rest)
         }
-        #[cfg(feature = "basic-release")]
+        #[cfg(not(any(not(feature = "basic-release"), all(windows, target_arch = "x86_64"))))]
         Some((cmd, [action, ..])) if cmd == "score" && action == "worker" => {
             Err(Error::invalid("external FX disabled in basic release"))
         }
-        #[cfg(not(feature = "basic-release"))]
+        #[cfg(any(not(feature = "basic-release"), all(windows, target_arch = "x86_64")))]
         Some((cmd, [action, rest @ ..])) if cmd == "score" && action == "worker" => {
             daw::score::worker::run(rest)
         }

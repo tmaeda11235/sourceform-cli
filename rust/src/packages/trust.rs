@@ -1,9 +1,13 @@
-//! No grant in a project, package, environment variable or CLI flag.
+//! Only explicit FX installation and revocation change the local decision.
 use super::{archive, bad, checked, field, fx, identity, store, Config, Table};
 use crate::Result;
 use std::{collections::BTreeMap, fs, path::Path};
 
+#[cfg(not(test))]
 mod windows;
+// Unit tests never compile the account credential store.
+#[cfg(test)]
+use tests::memory as windows;
 
 fn target(root: &Path, id: &str, version: &str) -> Result<Table> {
     let config = Config::load(root)?;
@@ -24,38 +28,32 @@ fn target(root: &Path, id: &str, version: &str) -> Result<Table> {
     Ok(row.clone())
 }
 
-fn fingerprint(spec: &str, row: &Table, isolated: bool) -> Result<String> {
-    let lock = toml::to_string(row).map_err(|e| bad(e.to_string()))?;
+fn fingerprint(spec: &str, row: &Table) -> Result<String> {
+    // Match sync::encode: Value emits scalar keys before nested parameters and presets.
+    let lock = toml::to_string(&toml::Value::Table(row.clone())).map_err(|e| bad(e.to_string()))?;
     // Increment this policy revision whenever the sandbox contract changes.
     Ok(archive::digest(
-        format!("fx-policy-1\n{isolated}\n{spec}\n{lock}").as_bytes(),
+        format!("fx-policy-2-appcontainer\ntrue\n{spec}\n{lock}").as_bytes(),
     ))
 }
 
 trait Consent {
     fn read(&self, key: &str) -> Result<Option<String>>;
-    fn confirm(&self, question: &str) -> bool;
     fn save(&mut self, key: &str, value: &str) -> Result<()>;
 }
 
-fn decision(
+fn decide(
     os: &mut impl Consent,
     id: &str,
     spec: &str,
-    row: &Table,
     action: &str,
+    expected: Option<&str>,
+    load: impl Fn() -> Result<Table>,
 ) -> Result<String> {
+    let row = &load()?;
     let prior = os.read(id)?;
-    let isolated_key = fingerprint(spec, row, true)?;
-    let open_key = fingerprint(spec, row, false)?;
-    let isolated = !matches!(prior.as_deref(), Some(s) if s==format!("open:{open_key}") || s==format!("allow:{open_key}"));
-    let key = if isolated { &isolated_key } else { &open_key };
+    let key = fingerprint(spec, row)?;
     let allowed = prior.as_deref() == Some(&format!("allow:{key}"));
-    let mode = if isolated {
-        "隔離必須"
-    } else {
-        "非隔離"
-    };
     let describe = |name| -> Result<String> {
         let s = field(row, name)?;
         if s.len() > 160 {
@@ -63,49 +61,89 @@ fn decision(
         }
         Ok(s.escape_default().to_string())
     };
+    let operation = if row.get("input").and_then(toml::Value::as_str) == Some("notes") {
+        "楽器が区間試聴でも対象トラック全体の音符・音程変化・設定を受け取ります。"
+    } else {
+        "単体 FX が音声を処理します。"
+    };
     let summary = format!(
         "{spec}\n発行者 {}\n出所 {}\n実体 SHA-256 {}\n\
-         単体 FX が音声を処理します。現在の設定は{mode}です。\n\
-         隔離未検証のため現在は起動できません。\n\
-         非隔離ではファイル・通信・子プロセスを制限できません。",
+         {operation}隔離必須です。\n\
+         登録済み実行は一時 AppContainer 限定です。専用の保存領域、OS が公開する資源や DLL は利用できます。\n\
+         通信権限は付与せず、子プロセスの起動を制限します。",
         describe("publisher")?,
         describe("origin")?,
         field(row, "payload_sha256")?
     );
-    let (question, next) = match action {
-        "status" => {
-            let status = if allowed { "allowed" } else { "denied" };
-            return Ok(format!("{summary}\npermission={status} launch=disabled"));
+    if action == "status" {
+        if expected.is_some() {
+            return Err(bad("status does not accept --target"));
         }
-        "allow" => (
-            "この PC の同じ利用者について、全曲でこの条件での実行を許可しますか？",
-            format!("allow:{key}"),
-        ),
-        "revoke" => (
-            "この ID の実行許可を全曲で撤回しますか？",
-            if isolated { "deny".to_owned() } else { format!("open:{open_key}") },
-        ),
-        "unisolated" => (
-            "上級者向け設定です。隔離を解除し、従来の許可を破棄しますか？\n実行には再確認が必要です。",
-            format!("open:{open_key}"),
-        ),
-        "isolate" => (
-            "この ID を隔離必須に戻し、実行許可を破棄しますか？",
-            "deny".into(),
-        ),
-        _ => return Err(bad("unknown FX permission action")),
-    };
-    if !os.confirm(&format!("{summary}\n\n{question}")) {
-        return Err(bad("FX permission change cancelled"));
+        let status = if allowed { "allowed" } else { "denied" };
+        let launch = if allowed { "appcontainer" } else { "disabled" };
+        return Ok(format!(
+            "{summary}\ntarget={key}\npermission={status} launch={launch}"
+        ));
     }
-    if os.read(id)? != prior {
-        return Err(bad("FX permission changed during confirmation"));
+    if action != "revoke" {
+        return Err(bad("expected pkg permission status or revoke"));
     }
-    os.save(id, &next)?;
-    Ok(format!("{spec} {action} saved; launch=disabled"))
+    if expected != Some(key.as_str()) {
+        return Err(bad("expected --target from current pkg permission status"));
+    }
+    // Recheck both the stored bytes and the user's prior record immediately before writing.
+    if fingerprint(spec, &load()?)? != key || os.read(id)? != prior {
+        return Err(bad(
+            "FX target or permission changed; check pkg permission status again",
+        ));
+    }
+    os.save(id, "deny")?;
+    Ok(format!("{spec} {action} saved; check permission status"))
 }
 
-pub(super) fn run(root: &Path, spec: &str, action: &str) -> Result<()> {
+/// Bind only the exact distribution explicitly selected on the command line.
+/// Compare against the validated install result, never just a reloaded song.
+pub(super) fn installed(root: &Path, id: &str, version: &str, selected: &Table) -> Result<()> {
+    let spec = format!("{id}@{version}");
+    let key = fingerprint(&spec, selected)?;
+    let prior = windows::User.read(id)?;
+    if fingerprint(&spec, &target(root, id, version)?)? != key || windows::User.read(id)? != prior {
+        return Err(bad("FX changed during install; repeat pkg add"));
+    }
+    let record = format!("allow:{key}");
+    if prior.as_deref() != Some(record.as_str()) {
+        windows::User.save(id, &record)?;
+    }
+    Ok(())
+}
+
+/// No prompts or changes during rendering. Require the exact isolated grant.
+pub(crate) fn approved_payload(
+    root: &Path,
+    spec: &str,
+    digest: &str,
+) -> Result<std::path::PathBuf> {
+    let (id, version) = spec
+        .split_once('@')
+        .filter(|(id, _)| id.starts_with("fx/"))
+        .ok_or_else(|| bad("expected fx/name@version"))?;
+    identity(id, version)?;
+    let row = target(root, id, version)?;
+    if field(&row, "payload_sha256")? != digest {
+        return Err(bad("saved payload SHA256 mismatch"));
+    }
+    let key = fingerprint(spec, &row)?;
+    if windows::User.read(id)?.as_deref() != Some(&format!("allow:{key}")) {
+        return Err(bad(format!(
+            "{spec}: isolated permission required; check pkg permission status"
+        )));
+    }
+    Ok(store()?
+        .join(fx::store_key(id, field(&row, "sha256")?))
+        .join("plugin.bin")
+        .canonicalize()?)
+}
+pub(super) fn run(root: &Path, spec: &str, action: &str, expected: Option<&str>) -> Result<()> {
     let (id, version) = spec
         .split_once('@')
         .ok_or_else(|| bad("expected fx/name@version"))?;
@@ -113,97 +151,11 @@ pub(super) fn run(root: &Path, spec: &str, action: &str) -> Result<()> {
     if !id.starts_with("fx/") {
         return Err(bad("expected FX package"));
     }
-    let row = target(root, id, version)?;
-    println!("{}", decision(&mut windows::User, id, spec, &row, action)?);
+    println!(
+        "{}",
+        decide(&mut windows::User, id, spec, action, expected, || target(
+            root, id, version
+        ))?
+    );
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[derive(Default)]
-    struct Mock {
-        records: BTreeMap<String, String>,
-        yes: bool,
-    }
-    impl Consent for Mock {
-        fn read(&self, key: &str) -> Result<Option<String>> {
-            Ok(self.records.get(key).cloned())
-        }
-        fn confirm(&self, message: &str) -> bool {
-            assert!(
-                message.contains("発行者")
-                    && message.contains("出所")
-                    && message.contains("子プロセス")
-            );
-            self.yes
-        }
-        fn save(&mut self, key: &str, value: &str) -> Result<()> {
-            self.records.insert(key.to_owned(), value.to_owned());
-            Ok(())
-        }
-    }
-    fn row() -> Table {
-        super::super::read_table(
-            b"publisher='alice'\norigin='studio/releases'\npayload_sha256='old'\ndependencies=[]\n",
-        )
-        .unwrap()
-    }
-    fn act(os: &mut Mock, action: &str) -> String {
-        decision(os, "fx/gain", "fx/gain@1.0.0", &row(), action).unwrap()
-    }
-    #[test]
-    fn opt_out_never_grants_and_switching_back_never_revives_an_old_grant() {
-        let mut os = Mock::default();
-        assert!(act(&mut os, "status").contains("denied"));
-        for action in ["allow", "unisolated", "isolate", "revoke", "yes"] {
-            assert!(decision(&mut os, "fx/gain", "fx/gain@1.0.0", &row(), action).is_err());
-        }
-        assert!(os.records.is_empty());
-        os.yes = true;
-        act(&mut os, "allow");
-        assert!(act(&mut os, "status").contains("allowed"));
-        act(&mut os, "unisolated");
-        assert!(act(&mut os, "status").contains("denied"));
-        act(&mut os, "allow");
-        assert!(act(&mut os, "status").contains("allowed"));
-        act(&mut os, "revoke");
-        assert!(act(&mut os, "status").contains("設定は非隔離"));
-        assert!(act(&mut os, "status").contains("denied"));
-        act(&mut os, "allow");
-        act(&mut os, "isolate");
-        assert!(act(&mut os, "status").contains("denied"));
-    }
-    #[test]
-    fn grant_matches_exact_content_not_the_song_or_a_different_user_store() {
-        let mut os = Mock {
-            yes: true,
-            ..Mock::default()
-        };
-        act(&mut os, "allow");
-        assert!(act(&mut os, "status").contains("allowed"));
-        assert!(act(&mut Mock::default(), "status").contains("denied"));
-        assert!(
-            decision(&mut os, "fx/gain", "fx/gain@2.0.0", &row(), "status")
-                .unwrap()
-                .contains("denied")
-        );
-        for key in [
-            "publisher",
-            "origin",
-            "payload_sha256",
-            "sha256",
-            "dependencies",
-            "host",
-            "sdk",
-        ] {
-            let mut other = row();
-            other.insert(key.into(), toml::Value::String("new".into()));
-            assert!(
-                decision(&mut os, "fx/gain", "fx/gain@1.0.0", &other, "status")
-                    .unwrap()
-                    .contains("denied")
-            );
-        }
-    }
 }

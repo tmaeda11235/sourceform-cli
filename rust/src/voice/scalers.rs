@@ -31,10 +31,20 @@ pub struct Scaler {
 // Accept only NumPy v1 contiguous little-endian floating point arrays of
 // the expected rank, type and exact dimensions. Never deserialize objects.
 pub(super) fn read_array(file: &Path, shape: &str, count: usize, double: bool) -> Result<Vec<f64>> {
-    let invalid = || Error::invalid(format!("invalid yoko array {}", file.display()));
+    let bytes = packages::read(file, 32 << 20)?;
+    parse_array(&bytes, file, shape, count, double)
+}
+
+pub(super) fn parse_array(
+    bytes: &[u8],
+    file: &Path,
+    shape: &str,
+    count: usize,
+    double: bool,
+) -> Result<Vec<f64>> {
+    let invalid = || Error::invalid(format!("invalid scaler or noise array {}", file.display()));
     let width = if double { 8 } else { 4 };
     let size = count.checked_mul(width).ok_or_else(invalid)?;
-    let bytes = packages::read(file, 32 << 20)?;
     if bytes.len() < 10 || !bytes.starts_with(b"\x93NUMPY\x01\x00") {
         return Err(invalid());
     }
@@ -67,7 +77,22 @@ pub(super) fn read_array(file: &Path, shape: &str, count: usize, double: bool) -
 impl Scaler {
     /// Load only the named stage of a matching, previously inspected package.
     pub fn yoko(root: &Path, stage: Stage) -> Result<Self> {
-        let (name, inputs, outputs) = stage.layout();
+        let (_, inputs, outputs) = stage.layout();
+        Self::load(root, stage, inputs, outputs)
+    }
+
+    /// Static WORLD profile, after package verification.
+    pub fn static_world(root: &Path, stage: Stage) -> Result<Self> {
+        let (inputs, outputs) = if stage == Stage::Acoustic {
+            (282, 67)
+        } else {
+            (278, 1)
+        };
+        Self::load(root, stage, inputs, outputs)
+    }
+
+    fn load(root: &Path, stage: Stage, inputs: usize, outputs: usize) -> Result<Self> {
+        let name = stage.layout().0;
         let read = |side: &str, key: &str, cols: usize| {
             let path = root.join(format!("model/{side}_{name}_scaler_{key}.npy"));
             read_array(&path, &format!("{cols},"), cols, side == "out")

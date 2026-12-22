@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Revision,
     [Parameter(Mandatory)][string]$Binary,
-    [Parameter(Mandatory)][string]$Msi,
+    [Parameter(Mandatory)][string]$VoiceBuild,
     [Parameter(Mandatory)][string]$Output
 )
 $ErrorActionPreference = 'Stop'
@@ -10,33 +10,30 @@ Set-StrictMode -Version Latest
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
 $files = @(Import-Csv -LiteralPath "$PSScriptRoot/notices.tsv" -Delimiter "`t")
 if ($files.Count -ne 63 -or ($files.path | Sort-Object -Unique).Count -ne 63) { throw 'Unexpected notice list.' }
-$msiHash = (Get-FileHash -LiteralPath $Msi).Hash.ToLowerInvariant()
-if ($msiHash -ne (Get-Content -LiteralPath "$Msi.sha256" -Raw).Trim()) { throw 'MSI hash changed.' }
 $exeHash = (Get-FileHash -LiteralPath $Binary).Hash.ToLowerInvariant()
 $body = (Get-Content -LiteralPath "$PSScriptRoot/BINARY-NOTICES.txt.in" -Raw -Encoding utf8).
-    Replace('@revision@', $Revision).Replace('@MSI@', $msiHash).Replace('@daw.exe@', $exeHash)
-$out = (New-Item -Type Directory -Path $Output).FullName
-$archive = Join-Path $out 'Sourceform-CLI-0.1.0-notices.zip'
-$zip = [IO.Compression.ZipFile]::Open($archive, 'Create')
-try {
-    foreach ($row in $files) {
-        if ($row.path -notmatch '^[A-Za-z0-9_.+/-]+$' -or $row.path -match '(^/|\.\.)') {
-            throw "Invalid notice path: $($row.path)"
-        }
-        $path = Join-Path $root $row.path
-        if ((Get-FileHash -LiteralPath $path).Hash -ne $row.sha256) { throw "Notice mismatch: $($row.path)" }
-        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $path, $row.path)
-    }
-    $entry = $zip.CreateEntry('BINARY-NOTICES.txt').Open()
-    try { $entry.Write([Text.Encoding]::UTF8.GetBytes($body)) } finally { $entry.Dispose() }
-} finally {
-    $zip.Dispose()
+    Replace('@revision@', $Revision).Replace('@daw.exe@', $exeHash)
+$text = [Text.StringBuilder]::new($body)
+foreach ($dll in 'daw_probe.dll', 'daw_world.dll', 'onnxruntime.dll') {
+    $hash = (Get-FileHash -LiteralPath "$VoiceBuild/runtime/$dll" -ErrorAction Stop).Hash.ToLowerInvariant()
+    [void]$text.AppendLine("$dll SHA-256: $hash")
 }
-$package = Join-Path $out 'Sourceform-CLI-x64.msi'
-Copy-Item -LiteralPath $Msi -Destination $package
-if ((Get-FileHash -LiteralPath $package).Hash -ne $msiHash) { throw 'MSI copy mismatch.' }
-$zipHash = (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()
-@(
-    "$msiHash  Sourceform-CLI-x64.msi"
-    "$zipHash  Sourceform-CLI-0.1.0-notices.zip"
-) | Set-Content "$out/SHA256SUMS.txt" -Encoding ascii
+# Read the original notices from the packages used for this build.
+$voice = @(
+    @{path='ort/LICENSE'; sha256='c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674'}
+    @{path='ort/ThirdPartyNotices.txt'; sha256='fac5bb85f568b38fd8f3a6aea32737985841f23a1a43e9ce952f79474f883aa9'}
+    @{path='pyworld-0.3.5/lib/World/LICENSE.txt'; sha256='6921ef0a65a931509b4055075fd847d7257c4094609075dd0615e8e997215f7e'}
+)
+foreach ($row in $voice + $files) {
+    if ($row.path -notmatch '^[A-Za-z0-9_.+/-]+$' -or $row.path -match '(^/|\.\.)') {
+        throw "Invalid notice path: $($row.path)"
+    }
+    $base = if ($row -in $voice) { $VoiceBuild } else { $root }
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $base $row.path))
+    if ((Get-FileHash -InputStream ([IO.MemoryStream]::new($bytes))).Hash -ne $row.sha256) {
+        throw "Notice mismatch: $($row.path)"
+    }
+    [void]$text.AppendLine().AppendLine().AppendLine("===== $($row.path) =====")
+    [void]$text.Append([Text.Encoding]::UTF8.GetString($bytes))
+}
+$text.ToString() -replace '\r?\n', "`r`n" | Out-File -LiteralPath $Output -Encoding utf8 -NoNewline -NoClobber

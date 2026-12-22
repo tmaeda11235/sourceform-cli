@@ -4,7 +4,6 @@ use crate::{audio::StereoBuffer, packages, voice, Error, Result};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::Path};
 
-#[cfg(feature = "voice-runtime-trial")]
 mod managed;
 mod output;
 pub(crate) mod runtime;
@@ -115,7 +114,8 @@ pub(crate) fn render_command(args: &[String]) -> Result<Value> {
         match key.as_str() {
             "--trust-local-code" if !trust => trust = true,
             "--trace-pitch" if !trace => trace = true,
-            "--track" | "--reference" | "--sha256" | "--graphs" | "--ort" | "--world" | "--out" => {
+            "--track" | "--reference" | "--sha256" | "--graphs" | "--ort" | "--world" | "--out"
+            | "--noise" | "--noise-sha256" | "--candidate" => {
                 let v = it
                     .next()
                     .filter(|v| !v.is_empty() && !v.starts_with("--"))
@@ -132,7 +132,61 @@ pub(crate) fn render_command(args: &[String]) -> Result<Value> {
         }
     }
     let manual = trust || fields.contains_key("--ort") || fields.contains_key("--world");
-    if !trust && (manual || !cfg!(feature = "voice-runtime-trial")) {
+    let candidate = fields.remove("--candidate").map(Path::new);
+    if (cfg!(feature = "basic-release") || candidate.is_some())
+        && (manual
+            || fields.len() != 2
+            || !fields.contains_key("--track")
+            || !fields.contains_key("--out"))
+    {
+        return Err(Error::invalid("use voice render SONG --track NAME --out WAV with the installed model and approved voice runtime; remove manual DLL and model options"));
+    }
+    let (reference, graphs);
+    let mut compatible: &[&str] = &[];
+    if !manual
+        && fields.contains_key("--track")
+        && fields.contains_key("--out")
+        && !["--reference", "--graphs", "--sha256"]
+            .iter()
+            .any(|key| fields.contains_key(key))
+    {
+        (reference, compatible) = runtime::model::selected_canon()?;
+        graphs = reference.join("graphs");
+        fields.insert(
+            "--reference",
+            reference
+                .to_str()
+                .ok_or_else(|| Error::invalid("invalid model location"))?,
+        );
+        fields.insert(
+            "--graphs",
+            graphs
+                .to_str()
+                .ok_or_else(|| Error::invalid("invalid model location"))?,
+        );
+        fields.insert("--sha256", super::static_world::REPORT_SHA256);
+    }
+    if fields.contains_key("--noise") || fields.contains_key("--noise-sha256") {
+        if !compatible.is_empty() {
+            return Err(Error::invalid(
+                "fixed noise requires explicit --reference, --graphs and --sha256",
+            ));
+        }
+        if (!trust && (manual || !cfg!(feature = "voice-runtime-trial")))
+            || !fields.contains_key("--noise")
+            || !fields.contains_key("--noise-sha256")
+            || !fields
+                .get("--sha256")
+                .is_some_and(|v| v.eq_ignore_ascii_case(super::static_world::REPORT_SHA256))
+        {
+            return Err(Error::invalid("expected --noise and --noise-sha256 only for the pinned local static trial (manual DLLs require --trust-local-code)"));
+        }
+    }
+    let managed_allowed = cfg!(all(
+        feature = "voice-runtime-trial",
+        not(feature = "basic-release")
+    )) || !compatible.is_empty();
+    if !trust && (manual || !managed_allowed) {
         return Err(Error::invalid(
             "voice render requires --trust-local-code for native DLLs and graphs",
         ));
@@ -149,15 +203,43 @@ pub(crate) fn render_command(args: &[String]) -> Result<Value> {
     }
     let track = get("--track")?;
     let song = Path::new(song);
+    let reference_draws = compatible.is_empty();
+    let locked =
+        if !manual && get("--sha256")?.eq_ignore_ascii_case(super::static_world::REPORT_SHA256) {
+            #[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
+            let compatible = if compatible.is_empty() {
+                &[managed::STATIC_VERSION, managed::SYSTEM_VERSION]
+            } else {
+                compatible
+            };
+            Some(managed::static_runtime(
+                compatible,
+                reference_draws,
+                Path::new(get("--reference")?),
+                Path::new(get("--graphs")?),
+                fields
+                    .get("--noise")
+                    .zip(fields.get("--noise-sha256"))
+                    .map(|(path, digest)| (Path::new(path), *digest)),
+            )?)
+        } else {
+            None
+        };
+    let installed = locked
+        .as_ref()
+        .map(|r| (r.ort.as_path(), r.world.as_path()));
+    let adapters = if manual {
+        Some((Path::new(get("--ort")?), Path::new(get("--world")?)))
+    } else {
+        installed
+    };
     let Rendered {
         audio,
         boundaries,
         hz,
         validation_ms,
         inference_ms,
-    } = if manual {
-        let ort = Path::new(get("--ort")?);
-        let world = Path::new(get("--world")?);
+    } = if let Some((ort, world)) = adapters {
         for (dll, name) in [(ort, "daw_probe.dll"), (world, "daw_world.dll")] {
             if !dll.is_absolute()
                 || dll.file_name() != Some(name.as_ref())
@@ -167,6 +249,71 @@ pub(crate) fn render_command(args: &[String]) -> Result<Value> {
                     "expected absolute path to trusted {name}"
                 )));
             }
+        }
+        if get("--sha256")?.eq_ignore_ascii_case(super::static_world::REPORT_SHA256) {
+            let root = Path::new(get("--reference")?);
+            let root = locked.as_ref().map_or(root, |r| r.root.as_path());
+            if Path::new(get("--graphs")?).canonicalize()? != root.join("graphs").canonicalize()? {
+                return Err(Error::invalid(
+                    "expected --graphs inside the pinned static trial package",
+                ));
+            }
+            // SAFETY: manual DLLs require explicit trust. Managed DLLs remain locked and verified. All model inputs
+            // are pinned to this local trial, independent of the song.
+            let mut session = unsafe {
+                super::StaticSession::open_with_draws(
+                    root,
+                    super::static_world::REPORT_SHA256,
+                    ort,
+                    reference_draws,
+                )?
+            };
+            let projection = candidate
+                .map(|dir| session.apply_candidate(root, dir))
+                .transpose()?;
+            let score = voice::timing_inputs::static_score(root, song, track, |stage, x| {
+                session.timing(stage, x)
+            })?;
+            let noise = fields.get("--noise").map(Path::new);
+            let noise = match &locked {
+                Some(guard) => guard.extra.as_deref(),
+                None => noise,
+            };
+            let supported = match noise {
+                Some(path) => {
+                    session.add_noise(path, get("--noise-sha256")?, score.frames.len() / 282)?
+                }
+                None if reference_draws => vec![400, 800],
+                None => vec![],
+            };
+            let features = session.acoustic(score.frames)?;
+            // SAFETY: the same trust checks cover the WORLD adapter.
+            let audio = unsafe { voice::world::synthesize_static(world, &features)? };
+            let mut result = json!({
+                "track":track,"sample_rate":audio.sample_rate().get(),"samples":audio.frames().len(),"output":out,
+                "local_only":true,"reference_match":false,
+
+                "warning":"Static WORLD local trial only. Raw VUV predictions differ from the reference."
+            });
+            if reference_draws {
+                result["supported_frames"] = json!(supported);
+            } else {
+                result["frames"] = json!(features.len() / 67);
+                result["warning"] = if cfg!(feature = "basic-release") {
+                    json!("この歌声は手元での試聴用です。元の歌声と発音や声の響きが異なる場合があります。公開・配布の前にモデルの利用条件を確認してください。")
+                } else {
+                    json!("Local trial. Runtime draws differ from PyTorch. Raw VUV predictions differ from the reference.")
+                };
+            }
+            if let Some(hash) = projection {
+                result["candidate_mgc_sha256"] = json!(hash);
+            }
+            if trace {
+                result["boundaries_100ns"] = json!(score.boundaries);
+                result["f0_hz"] = json!(voice::world::static_pitch(&features)?);
+            }
+            output::publish(&audio, out)?;
+            return Ok(result);
         }
         // SAFETY: only this explicit opt-in CLI invocation can select native code;
         // no paths are accepted from the Score or the model itself.
@@ -182,7 +329,7 @@ pub(crate) fn render_command(args: &[String]) -> Result<Value> {
             )?
         }
     } else {
-        #[cfg(feature = "voice-runtime-trial")]
+        #[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
         {
             managed::render(
                 song,
@@ -192,7 +339,7 @@ pub(crate) fn render_command(args: &[String]) -> Result<Value> {
                 Path::new(get("--graphs")?),
             )?
         }
-        #[cfg(not(feature = "voice-runtime-trial"))]
+        #[cfg(any(feature = "basic-release", not(feature = "voice-runtime-trial")))]
         unreachable!()
     };
     output::publish(&audio, out)?;

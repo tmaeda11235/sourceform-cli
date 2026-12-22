@@ -1,4 +1,4 @@
-//! A plugin is stored as data only. Importing it never grants permission to run.
+//! Staging and validating FX data never runs it or changes local decisions.
 use super::{archive, bad, exists, field, hash, keys, read_table, Table, Value};
 use crate::Result;
 use std::{env::consts, fs, path::Path};
@@ -21,10 +21,16 @@ pub(super) fn validate(row: &Table) -> Result<()> {
             "host",
             "payload_sha256",
             "dependencies",
+            "input",
             "parameters",
             "presets",
         ],
     )?;
+    if row.contains_key("input")
+        && (field(row, "input")? != "notes" || !row.contains_key("parameters"))
+    {
+        return Err(bad("expected input=notes with instrument parameters"));
+    }
     super::settings::validate(row)?;
     for key in ["publisher", "origin", "license"] {
         let value = field(row, key)?;

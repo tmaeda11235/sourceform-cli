@@ -1,6 +1,6 @@
 //! Only used by the copy embedded in the MSI. Never run another PATH entry.
 use sha2::{Digest, Sha256};
-use std::{io, path::Path};
+use std::io;
 use windows_sys::Win32::System::Registry::{REG_EXPAND_SZ, REG_SZ};
 
 mod registry;
@@ -20,15 +20,19 @@ impl Value {
     }
 }
 
-fn append(before: Option<&Value>, dir: &str) -> (Value, Value) {
-    let prior = before.map_or("", |v| v.text.as_str());
-    let kind = before.map_or(REG_EXPAND_SZ, |v| v.kind);
+fn append_entry(prior: &str, dir: &str) -> String {
     let separator = if prior.is_empty() || prior.ends_with(';') {
         ""
     } else {
         ";"
     };
-    let text = format!("{prior}{separator}{dir}");
+    format!("{prior}{separator}{dir}")
+}
+
+fn append(before: Option<&Value>, dir: &str) -> (Value, Value) {
+    let prior = before.map_or("", |v| v.text.as_str());
+    let kind = before.map_or(REG_EXPAND_SZ, |v| v.kind);
+    let text = append_entry(prior, dir);
     // Keep no copy of the user's PATH. An unchanged prefix proves where we appended.
     let hash = Sha256::digest(text.as_bytes());
     let receipt = format!(
@@ -107,27 +111,6 @@ fn normalized(entry: &str) -> String {
         .to_lowercase()
 }
 
-fn conflicts(path: &str, dir: &str, probe: impl Fn(&Path) -> bool) -> bool {
-    let target = normalized(dir);
-    path.split(';').filter(|s| !s.is_empty()).any(|raw| {
-        let entry = normalized(raw);
-        entry == target
-            || entry.contains('%')
-            || entry.starts_with(r"\\")
-            || !Path::new(&entry).is_absolute()
-            || probe(Path::new(&entry))
-    })
-}
-
-fn contains_command(folder: &Path, target: &Path) -> bool {
-    if folder.canonicalize().is_ok_and(|p| p == target) {
-        return true;
-    }
-    ["daw.exe", "daw.cmd", "daw.bat", "daw.com", "daw.ps1", "daw"]
-        .iter()
-        .any(|name| folder.join(name).try_exists().unwrap_or(true))
-}
-
 pub(super) fn run(mode: &str) -> io::Result<()> {
     if !matches!(mode, "skip" | "add" | "remove") {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
@@ -182,20 +165,5 @@ mod tests {
         path.kind = REG_EXPAND_SZ;
         assert_eq!(remove(&path, &receipt, DIR), None);
         assert_eq!(remove(&original, &Value::string("foreign"), DIR), None);
-    }
-
-    #[test]
-    fn identical_and_conflicting_commands_are_never_started() {
-        let probe = |entry: &Path| entry.ends_with("other");
-        assert!(!conflicts(r"C:\tools;D:\楽器", DIR, probe));
-        assert!(conflicts(r"C:\tools;D:\other", DIR, probe));
-        assert!(conflicts(
-            &format!("C:\\tools;\"{}/\"", DIR.to_lowercase()),
-            DIR,
-            probe
-        ));
-        assert!(conflicts(r"%UNKNOWN%\tools", DIR, probe));
-        assert!(conflicts(r"\\server\share", DIR, probe));
-        assert!(conflicts(r"C:relative", DIR, probe));
     }
 }

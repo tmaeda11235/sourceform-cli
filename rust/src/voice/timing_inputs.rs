@@ -1,13 +1,14 @@
-//! Yoko timing model inputs derived from score-aligned HTS labels.
+//! Timing model inputs derived from score-aligned HTS labels.
 use super::{
-    questions,
+    questions::{self, Layout, YOKO},
     scalers::{Scaler, Stage},
     timing::frame,
 };
 use crate::{Error, Result};
 use std::path::Path;
 
-const WIDTH: usize = 331;
+#[cfg(test)]
+const WIDTH: usize = YOKO.width;
 
 pub struct TimingInputs {
     pub timelag: Vec<f32>,
@@ -16,13 +17,13 @@ pub struct TimingInputs {
 
 // NNSVS converts MIDI to Hz in float32, then takes logs and interpolates
 // in float64. Leading and trailing rests extend the nearest pitched note.
-fn condition(rows: &mut [f64]) {
-    for col in 285..=287 {
+fn condition(layout: Layout, rows: &mut [f64]) {
+    for col in layout.pitch..layout.pitch + 3 {
         let mut last = None;
-        for index in 0..rows.len() / WIDTH {
-            let midi = rows[index * WIDTH + col] as f32;
+        for index in 0..rows.len() / layout.width {
+            let midi = rows[index * layout.width + col] as f32;
             if midi <= 0. {
-                rows[index * WIDTH + col] = 0.;
+                rows[index * layout.width + col] = 0.;
                 continue;
             }
             let hz = 440_f32 * ((midi - 69.) / 12.).exp2();
@@ -30,35 +31,38 @@ fn condition(rows: &mut [f64]) {
             let (left, previous) = last.unwrap_or((0, current));
             for i in left..index {
                 let fraction = (i - left) as f64 / (index - left) as f64;
-                rows[i * WIDTH + col] = previous + fraction * (current - previous);
+                rows[i * layout.width + col] = previous + fraction * (current - previous);
             }
-            rows[index * WIDTH + col] = current;
+            rows[index * layout.width + col] = current;
             last = Some((index, current));
         }
         if let Some((index, value)) = last {
-            for row in rows.chunks_exact_mut(WIDTH).skip(index + 1) {
+            for row in rows.chunks_exact_mut(layout.width).skip(index + 1) {
                 row[col] = value;
             }
         }
     }
 }
 
-fn note_rows(labels: &[(String, u64, u64)], phones: &[f64]) -> Result<Vec<f64>> {
+fn note_rows(layout: Layout, labels: &[(String, u64, u64)], phones: &[f64]) -> Result<Vec<f64>> {
     if labels.is_empty()
-        || labels.len().checked_mul(WIDTH) != Some(phones.len())
+        || labels.len().checked_mul(layout.width) != Some(phones.len())
         || phones.iter().any(|v| !v.is_finite())
     {
-        return Err(Error::invalid("expected 331 finite features per phone"));
+        return Err(Error::invalid(format!(
+            "expected {} finite features per phone",
+            layout.width
+        )));
     }
     let mut previous = None;
     let mut notes = Vec::new();
-    for ((_, start, end), row) in labels.iter().zip(phones.chunks_exact(WIDTH)) {
+    for ((_, start, end), row) in labels.iter().zip(phones.chunks_exact(layout.width)) {
         let times = (frame(*start), frame(*end));
         if previous == Some(times) {
             continue;
         }
         if times.0 >= times.1 || previous.is_some_and(|(_, until)| until > times.0) {
-            return Err(Error::invalid("invalid yoko note interval"));
+            return Err(Error::invalid("invalid note interval"));
         }
         notes.extend_from_slice(row);
         previous = Some(times);
@@ -70,13 +74,66 @@ fn note_rows(labels: &[(String, u64, u64)], phones: &[f64]) -> Result<Vec<f64>> 
 /// probe arrays are used. The package must match the inspected yoko voice.
 pub fn yoko(root: &Path, labels: &[(String, u64, u64)]) -> Result<TimingInputs> {
     let mut phones = questions::yoko(root, labels)?;
-    let mut notes = note_rows(labels, &phones)?;
+    let mut notes = note_rows(YOKO, labels, &phones)?;
     // Select onsets before interpolation: a note can have several phonemes.
-    condition(&mut notes);
-    condition(&mut phones);
+    condition(YOKO, &mut notes);
+    condition(YOKO, &mut phones);
     Ok(TimingInputs {
         timelag: Scaler::yoko(root, Stage::Timelag)?.normalize(&notes)?,
         duration: Scaler::yoko(root, Stage::Duration)?.normalize(&phones)?,
+    })
+}
+
+/// Produce row-major [frames,282] acoustic inputs from the supported Score
+/// subset. The caller supplies the inspected static WORLD package and its
+/// matching timing session. No reference labels or feature arrays are read.
+pub fn static_world(
+    root: &Path,
+    song: &Path,
+    track: &str,
+    infer: impl Fn(Stage, Vec<f32>) -> Result<Vec<Vec<f32>>>,
+) -> Result<Vec<f32>> {
+    Ok(static_score(root, song, track, infer)?.frames)
+}
+
+pub(super) struct StaticScore {
+    pub frames: Vec<f32>,
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    pub boundaries: Vec<(u64, u64)>,
+}
+
+pub(super) fn static_score(
+    root: &Path,
+    song: &Path,
+    track: &str,
+    infer: impl Fn(Stage, Vec<f32>) -> Result<Vec<Vec<f32>>>,
+) -> Result<StaticScore> {
+    use super::{conditioning, labels, questions::ETK, timing};
+    let labels = labels::static_world(song, track)?;
+    let phones = questions::load(ETK, root, &labels)?;
+    let predict = |stage, mut rows: Vec<f64>| -> Result<(Vec<f64>, Vec<f32>)> {
+        condition(ETK, &mut rows);
+        let scaler = Scaler::static_world(root, stage)?;
+        let output = infer(stage, scaler.normalize(&rows)?)?;
+        let [mean, sigma]: [Vec<f32>; 2] = output
+            .try_into()
+            .map_err(|_| Error::invalid("expected timing mean and sigma"))?;
+        if mean.len() != rows.len() / ETK.width
+            || sigma.len() != mean.len()
+            || sigma.iter().any(|v| !v.is_finite() || *v <= 0.)
+        {
+            return Err(Error::invalid("invalid timing output"));
+        }
+        Ok((scaler.denormalize(&mean)?, sigma))
+    };
+    let (lag, _) = predict(Stage::Timelag, note_rows(ETK, &labels, &phones)?)?;
+    let (mean, sigma) = predict(Stage::Duration, phones.clone())?;
+    let times = timing::predicted(root, &labels, &lag, &mean, &sigma)?;
+    let frames = conditioning::expand(ETK, &phones, &times)?;
+    Ok(StaticScore {
+        frames: Scaler::static_world(root, Stage::Acoustic)?.normalize(&frames)?,
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        boundaries: times,
     })
 }
 
@@ -97,11 +154,11 @@ mod tests {
         phones[3 * WIDTH + 285] = 81.;
         phones[WIDTH + 286] = 69.;
         phones[WIDTH] = 1.;
-        let mut notes = note_rows(&labels, &phones)?;
+        let mut notes = note_rows(YOKO, &labels, &phones)?;
         assert_eq!(notes.len(), 3 * WIDTH);
         assert_eq!(notes[WIDTH], 1.);
-        condition(&mut notes);
-        condition(&mut phones);
+        condition(YOKO, &mut notes);
+        condition(YOKO, &mut phones);
         let base = 440_f64.ln();
         assert!((notes[WIDTH + 285] - base - 2_f64.ln() / 2.).abs() < 1e-12);
         assert!((phones[WIDTH + 285] - base - 2_f64.ln() / 3.).abs() < 1e-12);
@@ -116,10 +173,10 @@ mod tests {
     fn require_positive_rounded_length_and_matching_rows() {
         let row = [0.; WIDTH];
         let labels = |end| [("a".into(), 0, end)];
-        assert!(note_rows(&labels(25001), &row).is_ok());
-        let bad = note_rows(&labels(25000), &row).unwrap_err();
+        assert!(note_rows(YOKO, &labels(25001), &row).is_ok());
+        let bad = note_rows(YOKO, &labels(25000), &row).unwrap_err();
         assert!(bad.to_string().contains("note interval"));
-        let short = note_rows(&labels(25001), &row[..330]).unwrap_err();
+        let short = note_rows(YOKO, &labels(25001), &row[..330]).unwrap_err();
         assert!(short.to_string().contains("331 finite features"));
     }
 
@@ -152,6 +209,84 @@ mod tests {
                 max = max.max(diff);
             }
             println!("{name}: {rows}x{WIDTH}, max abs {max}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn etk_pitch_and_frame_columns() -> Result<()> {
+        use super::super::{conditioning, questions::ETK};
+        let mut phones = vec![0.; 278 * 2];
+        phones[264] = 69.;
+        phones[277] = -1.;
+        let rows = conditioning::expand(ETK, &phones, &[(0, 50000), (50000, 150000)])?;
+        assert_eq!(rows.len(), 282 * 3);
+        assert_eq!(rows[277], -1.);
+        assert_eq!(rows[281], 1.);
+        assert_eq!(rows[282 + 281], 2.);
+        condition(ETK, &mut phones);
+        for row in rows.chunks_exact(282).chain(phones.chunks_exact(278)) {
+            assert_eq!(&row[263..266], &[0., 440_f64.ln(), 0.]);
+        }
+        assert!(conditioning::expand(YOKO, &phones, &[(0, 50000), (50000, 150000)]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires local static WORLD package and timing traces"]
+    fn static_score_inputs() -> Result<()> {
+        use crate::voice::scalers::read_array;
+        use std::{env, path::PathBuf};
+        let dir = PathBuf::from(env::var_os("DAW_STATIC_REFERENCE").unwrap());
+        let root = dir.join("windows-preview");
+        let same = |actual: &[f32], expected: Vec<f64>| {
+            assert_eq!(actual.len(), expected.len());
+            for (i, (&a, b)) in actual.iter().zip(expected).enumerate() {
+                assert!(
+                    (f64::from(a) - b).abs() <= 1e-5,
+                    "input {i}: {a} expected {b}"
+                );
+            }
+        };
+        for (case, frames) in [("short", 400), ("higher", 400), ("long", 800)] {
+            let song = Path::new("../examples/score/vocal").join(format!("{case}.toml"));
+            let trace = dir.join("timed").join(case);
+            let source: Vec<(String, u64, u64)> = serde_json::from_slice(&crate::packages::read(
+                &trace.join("source.json"),
+                1 << 20,
+            )?)
+            .unwrap();
+            assert_eq!(crate::voice::labels::yoko(&song, "Lead")?, source);
+            let actual = static_world(&root, &song, "Lead", |stage, x| {
+                let n = x.len() / 278;
+                let name = match stage {
+                    Stage::Timelag => "timelag",
+                    Stage::Duration => "duration",
+                    _ => unreachable!(),
+                };
+                let read = |suffix: &str, width: usize| {
+                    read_array(
+                        &trace.join(format!("{name}.{suffix}.npy")),
+                        &format!("1, {n}, {width}"),
+                        n * width,
+                        false,
+                    )
+                };
+                same(&x, read("x", 278)?);
+                ["mean", "sigma"]
+                    .iter()
+                    .map(|name| Ok(read(name, 1)?.into_iter().map(|v| v as f32).collect()))
+                    .collect()
+            })?;
+            same(
+                &actual,
+                read_array(
+                    &trace.join("acoustic.npy"),
+                    &format!("{frames}, 282"),
+                    frames * 282,
+                    false,
+                )?,
+            );
         }
         Ok(())
     }

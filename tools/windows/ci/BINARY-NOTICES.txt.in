@@ -4,16 +4,15 @@ Original portions of Sourceform CLI
 Copyright (c) 2026 tmaeda11235
 
 The application is distributed under AGPL-3.0-or-later. See LICENSE and
-LICENSES.md. The SDK and Cargo dependency notices are provided separately.
+LICENSES.md. SDK and dependency notices follow in this file.
 
 This build includes Rust standard library components from Rust 1.70.0
 (90c541806). Copyrights are retained by the respective Rust contributors.
 See rust-1.70.0/COPYRIGHT, LICENSE-MIT and LICENSE-APACHE for the applicable
 terms, exceptions and third-party notices.
 
-Windows x64 GNU basic-release, CLI 0.1.0, MSI 0.1.2.
+Windows x64 GNU basic-release, CLI 0.1.0, MSI 0.1.3.
 daw.exe SHA-256: @daw.exe@
-MSI SHA-256: @MSI@
 Corresponding source for this release, including build instructions
 and the Cargo lockfile for this Windows x64 target, is available at
 https://github.com/tmaeda11235/sourceform-cli/tree/@revision@
@@ -41,3 +40,68 @@ and mingw-w64/COPYING.MinGW-w64-runtime.txt. Notices as supplied by
 the Rust toolchain mirror are also in mingw-w64/toolchain/.
 See gcc-12.2.0/COPYING3 and gcc-12.2.0/COPYING.RUNTIME for the GCC
 runtime terms. Windows supplies msvcrt.dll. No system DLL is included.
+
+Optional singing voice model (Canon v1, 664c780)
+The following Modified BSD License applies to model/qst.hed, supplied
+unchanged as jp_etk_002.hed in ENUNU Training Kit v2.0.0.
+https://github.com/oatsu-gh/enunu_training_kit/blob/v2.0.0/hed/LICENSE.md
+
+    /* ----------------------------------------------------------------- */
+    /*           The HMM-Based Speech Synthesis System (HTS)             */
+    /*           developed by HTS Working Group                          */
+    /*           http://hts.sp.nitech.ac.jp/                             */
+    /* ----------------------------------------------------------------- */
+    /*                                                                   */
+    /*  Copyright (c) 2001-2015  Nagoya Institute of Technology          */
+    /*                           Department of Computer Science          */
+    /*                                                                   */
+    /*                2001-2008  Tokyo Institute of Technology           */
+    /*                           Interdisciplinary Graduate School of    */
+    /*                           Science and Engineering                 */
+    /*                                                                   */
+    /* All rights reserved.                                              */
+    /*                                                                   */
+    /* Redistribution and use in source and binary forms, with or        */
+    /* without modification, are permitted provided that the following   */
+    /* conditions are met:                                               */
+    /*                                                                   */
+    /* - Redistributions of source code must retain the above copyright  */
+    /*   notice, this list of conditions and the following disclaimer.   */
+    /* - Redistributions in binary form must reproduce the above         */
+    /*   copyright notice, this list of conditions and the following     */
+    /*   disclaimer in the documentation and/or other materials provided */
+    /*   with the distribution.                                          */
+    /* - Neither the name of the HTS working group nor the names of its  */
+    /*   contributors may be used to endorse or promote products derived */
+    /*   from this software without specific prior written permission.   */
+    /*                                                                   */
+    /* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND            */
+    /* CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,       */
+    /* INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF          */
+    /* MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE          */
+    /* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS */
+    /* BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,          */
+    /* EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+    /* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,     */
+    /* DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON */
+    /* ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,   */
+    /* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY    */
+    /* OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE           */
+    /* POSSIBILITY OF SUCH DAMAGE.                                       */
+    /* ----------------------------------------------------------------- */
+
+Singing voice runtime (voice-runtime-1)
+The Sourceform adapters daw_probe.dll and daw_world.dll are covered by
+the application's AGPL-3.0-or-later terms and corresponding source above.
+
+onnxruntime.dll: Microsoft.ML.OnnxRuntime 1.20.1 (Windows x64 CPU).
+See ort/LICENSE and ort/ThirdPartyNotices.txt below. The source for Eigen
+specified by ONNX Runtime 1.20.1 is available free of charge at
+https://gitlab.com/libeigen/eigen/-/tree/e7248b26a1ed53fa030c5c459f7ea095dfd276ac
+See the Mozilla Public License 2.0 below for covered files and the source
+tree's COPYING.README for individual file terms.
+
+daw_world.dll includes WORLD from pyworld 0.3.5 (lib/World).
+See pyworld-0.3.5/lib/World/LICENSE.txt below.
+FFT by Takuya Ooura, with wrappers by M. Morise.
+https://www.kurims.kyoto-u.ac.jp/~ooura/fft.html

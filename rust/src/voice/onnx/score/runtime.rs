@@ -1,5 +1,6 @@
 //! Windows x64 voice runtime store. Only compiled-in pins authorize a version.
 //! A generation is invisible until a single same-volume rename publishes its name.
+use super::managed::recovery;
 use crate::{Error, Result};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -13,13 +14,31 @@ use std::{
 type Files = &'static [(&'static str, &'static str)];
 type Catalog = &'static [(&'static str, Files)];
 
-#[cfg(not(feature = "voice-runtime-trial"))]
+#[cfg(feature = "basic-release")]
+const CATALOG: Catalog = &[(super::managed::SYSTEM_VERSION, super::managed::SYSTEM_DLLS)];
+#[cfg(not(any(feature = "basic-release", feature = "voice-runtime-trial")))]
 const CATALOG: Catalog = &[];
-#[cfg(feature = "voice-runtime-trial")]
-const CATALOG: Catalog = &[(super::managed::VERSION, super::managed::DLLS)];
+#[cfg(all(feature = "voice-runtime-trial", not(feature = "basic-release")))]
+const CATALOG: Catalog = &[
+    (super::managed::VERSION, super::managed::DLLS),
+    (super::managed::STATIC_VERSION, super::managed::STATIC_DLLS),
+    (super::managed::SYSTEM_VERSION, super::managed::SYSTEM_DLLS),
+];
 
 const LIMIT: u64 = 128 << 20;
-const REPAIR: &str = "run voice runtime install VERSION --from DIR with a verified copy";
+const REPAIR: &str = if cfg!(feature = "basic-release") {
+    "voice runtime location で保存先を確認してください。同梱版のランタイムが不足している場合は同じ MSI で再導入し、voice runtime status で確認してください。"
+} else {
+    "run voice runtime install VERSION --from DIR with a verified copy"
+};
+
+pub(super) fn repair_hint(version: &str) -> String {
+    if cfg!(feature = "basic-release") {
+        REPAIR.to_owned()
+    } else {
+        format!("run voice runtime install {version} --from DIR")
+    }
+}
 
 // Hold the checked files and their directories until inference finishes.
 // FILE_SHARE_READ excludes overwrites and renames. Never follow a reparse point.
@@ -47,14 +66,19 @@ fn open_locked(path: &Path, directory: bool, share: u32) -> Result<File> {
     Ok(file)
 }
 
+fn verify_hash(file: &File, name: &str, expected: &str, limit: u64) -> Result<()> {
+    let mut digest = Sha256::new();
+    let n = io::copy(&mut file.take(limit + 1), &mut digest)?;
+    if n > limit || format!("{:x}", digest.finalize()) != expected {
+        return Err(Error::invalid(format!("{name} SHA-256 mismatch")));
+    }
+    Ok(())
+}
+
 pub(super) fn verify(folder: &Path, entries: &[(&str, &str)], locks: &mut Vec<File>) -> Result<()> {
     for &(name, expected) in entries {
         let file = lock(&folder.join(name), false)?;
-        let mut digest = Sha256::new();
-        let n = io::copy(&mut (&file).take(LIMIT + 1), &mut digest)?;
-        if n > LIMIT || format!("{:x}", digest.finalize()) != expected {
-            return Err(Error::invalid(format!("{name} SHA-256 mismatch")));
-        }
+        verify_hash(&file, name, expected, LIMIT)?;
         locks.push(file);
     }
     Ok(())
@@ -74,7 +98,13 @@ pub(super) fn check(dir: &Path, files: Files) -> Result<Vec<File>> {
     Ok(handles)
 }
 
-const LOCATION: &str = "voice-runtime-location";
+mod download;
+pub(crate) mod model;
+
+// A URL never authorizes a DLL. The runtime catalog must also pin its name and hash.
+const SOURCES: &[download::Download] = &[];
+
+const RUNTIME: &str = "runtime";
 const MAX_PATH_BYTES: u64 = 128 * 1024;
 
 fn settings() -> Result<PathBuf> {
@@ -87,7 +117,7 @@ fn settings() -> Result<PathBuf> {
 
 // Keep runtime files in their own namespace, separate from user recordings.
 // Validate the stored path again on every use, before opening any runtime.
-fn custom(parent: &str) -> Result<PathBuf> {
+fn custom(parent: &str, kind: &str) -> Result<PathBuf> {
     use std::path::{Component, Prefix};
     let path = Path::new(parent);
     let mut parts = path.components();
@@ -106,15 +136,15 @@ fn custom(parent: &str) -> Result<PathBuf> {
     if namespace.try_exists()? {
         lock(&namespace, true)?;
     }
-    Ok(namespace.join("voice-runtime"))
+    Ok(namespace.join(format!("voice-{kind}")))
 }
 
-fn read_location() -> Result<(PathBuf, bool)> {
+fn read_location(kind: &str) -> Result<(PathBuf, bool)> {
     let base = settings()?;
-    let config = base.join(LOCATION);
+    let config = base.join(format!("voice-{kind}-location"));
     match fs::symlink_metadata(&config) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            return Ok((base.join("voice-runtime"), false))
+            return Ok((base.join(format!("voice-{kind}")), false))
         }
         Err(e) => return Err(e.into()),
         Ok(_) => {}
@@ -123,57 +153,63 @@ fn read_location() -> Result<(PathBuf, bool)> {
     lock(&config, false)?
         .take(MAX_PATH_BYTES + 1)
         .read_to_string(&mut parent)?;
-    Ok((custom(&parent)?, true))
+    Ok((custom(&parent, kind)?, true))
 }
 
-fn change_location(args: &[String]) -> Result<Value> {
+fn change_location(args: &[String], kind: &str) -> Result<Value> {
     let base = settings()?;
     match args {
         [] => {}
         [flag, parent] if flag == "--set" => {
-            let target = custom(parent)?;
+            let target = custom(parent, kind)?;
             // An existing directory alone does not imply a writable store.
-            let _store = Store::open(&target, CATALOG)?;
+            let _store = Store::open(&target, &[])?;
             fs::create_dir_all(&base)?;
             let _settings = open_locked(&base, true, 3)?;
-            replace(&base, LOCATION, parent.as_bytes())?;
+            replace(&base, &format!("voice-{kind}-location"), parent.as_bytes())?;
         }
-        [flag] if flag == "--reset" => match fs::remove_file(base.join(LOCATION)) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
-        },
+        [flag] if flag == "--reset" => {
+            match fs::remove_file(base.join(format!("voice-{kind}-location"))) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
         _ => {
-            return Err(Error::invalid(
-                "expected voice runtime location [--set DIR | --reset]",
-            ))
+            return Err(Error::invalid(format!(
+                "expected voice {kind} location [--set DIR | --reset]"
+            )))
         }
     }
-    let (directory, custom) = location()?;
+    let (directory, custom) = location(kind)?;
     Ok(json!({"directory":directory,"custom":custom}))
 }
 
-fn location() -> Result<(PathBuf, bool)> {
-    read_location().map_err(|e| {
+fn location(kind: &str) -> Result<(PathBuf, bool)> {
+    read_location(kind).map_err(|e| {
         Error::invalid(format!(
-            "{e}; check voice runtime location or run voice runtime location --reset"
+            "{e}; check voice {kind} location or run voice {kind} location --reset"
         ))
     })
 }
 
-fn replace(root: &Path, name: &str, data: &[u8]) -> Result<()> {
+fn temporary(root: &Path, name: &str) -> Result<(PathBuf, File)> {
     // A killed writer may have left a temporary file even for the
     // generation we now need to roll back to. Never reuse its contents.
-    let (next, mut file) = (0..10000)
+    (0..10000)
         .find_map(|i| {
             let path = root.join(format!("{name}-{i}.next"));
             match OpenOptions::new().create_new(true).write(true).open(&path) {
                 Ok(file) => Some(Ok((path, file))),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => None,
-                Err(e) => Some(Err(e)),
+                Err(e) => Some(Err(e.into())),
             }
         })
-        .ok_or_else(|| Error::invalid("no free runtime selection file"))??;
+        .ok_or_else(|| Error::invalid("no free selection file"))?
+}
+
+fn replace(root: &Path, name: &str, data: &[u8]) -> Result<()> {
+    let (next, mut file) = temporary(root, name)?;
     let result = (|| -> Result<()> {
         #[cfg(test)]
         if name == "active" {
@@ -261,6 +297,17 @@ impl<'a> Store<'a> {
     }
 
     fn active(&self) -> Result<Active> {
+        self.restore(self.read_selection()?)
+    }
+
+    fn restore(&self, selection: Active) -> Result<Active> {
+        if selection.recovered {
+            self.select(&selection.generation, "")?;
+        }
+        Ok(selection)
+    }
+
+    fn read_selection(&self) -> Result<Active> {
         let mut state = String::new();
         lock(&self.root.join("active"), false)?
             .take(1025)
@@ -281,7 +328,6 @@ impl<'a> Store<'a> {
                 let Ok(version) = self.validate(previous) else {
                     return Err(error);
                 };
-                self.select(previous, "")?;
                 Ok(Active {
                     version,
                     generation: previous.into(),
@@ -294,7 +340,7 @@ impl<'a> Store<'a> {
     fn install(&self, version: &str, source: &Path) -> Result<Active> {
         let files = pins(self.catalog, version)?;
         let _source = check(source, files)?;
-        self.publish(version, files, |name, dest| {
+        self.publish(version, files, |name, _, dest| {
             io::copy(&mut lock(&source.join(name), false)?.take(LIMIT + 1), dest)?;
             Ok(())
         })
@@ -304,9 +350,15 @@ impl<'a> Store<'a> {
         &self,
         version: &str,
         files: Files,
-        mut write: impl FnMut(&str, &mut File) -> Result<()>,
+        mut write: impl FnMut(&str, &str, &mut File) -> Result<()>,
     ) -> Result<Active> {
-        let old = self.active().ok();
+        // A missing or invalid selection can be repaired. A failed rollback
+        // write must stop the update before it loses the verified fallback.
+        let old = self
+            .read_selection()
+            .ok()
+            .map(|a| self.restore(a))
+            .transpose()?;
         if let Some(active) = old.as_ref().filter(|a| a.version == version) {
             return Ok(active.clone());
         }
@@ -324,12 +376,12 @@ impl<'a> Store<'a> {
             .ok_or_else(|| Error::invalid("no free runtime generation"))??;
         let result = (|| -> Result<()> {
             let _dir = lock(&dir, true)?;
-            for (name, _) in files {
+            for (name, hash) in files {
                 let mut dest = OpenOptions::new()
                     .create_new(true)
                     .write(true)
                     .open(dir.join(name))?;
-                write(name, &mut dest)?;
+                write(name, hash, &mut dest)?;
                 dest.sync_all()?;
             }
             let _checked = check(&dir, files)?;
@@ -353,9 +405,28 @@ impl<'a> Store<'a> {
 pub(crate) fn command(args: &[String]) -> Result<Value> {
     if let Some((command, options)) = args.split_first() {
         if command == "location" {
-            return change_location(options);
+            return change_location(options, RUNTIME);
         }
     }
+    #[cfg(feature = "basic-release")]
+    if matches!(args, [op] if op == "status") {
+        if let Some((version, dir, files)) = bundled(&location(RUNTIME)?)? {
+            check(&dir, files).map_err(|e| recovery(e, REPAIR))?;
+            return Ok(json!({"version":version,"directory":dir,"recovered":false,"bundled":true}));
+        }
+    }
+    execute(args, CATALOG, SOURCES, download::fetch_https, || {
+        location(RUNTIME)
+    })
+}
+
+fn execute(
+    args: &[String],
+    catalog: Catalog,
+    sources: &[download::Download],
+    mut fetch: impl FnMut(&download::Download, &mut File) -> Result<()>,
+    resolve: impl FnOnce() -> Result<(PathBuf, bool)>,
+) -> Result<Value> {
     let request = match args {
         [op] if op == "status" => None,
         [op, version] if op == "install" => Some((version, None)),
@@ -368,48 +439,127 @@ pub(crate) fn command(args: &[String]) -> Result<Value> {
             ))
         }
     };
-    if CATALOG.is_empty() {
+    if catalog.is_empty() {
         return Err(Error::invalid(
             "no approved voice runtime for this CLI; installation disabled",
         ));
     }
-    let request = match request {
-        Some((version, None)) => {
-            pins(CATALOG, version)?;
-            return Err(Error::invalid(
-                "no approved download source for this runtime",
-            ));
-        }
-        Some((version, Some(dir))) => Some((version, dir)),
-        None => None,
+    let source = |name: &str, hash: &str| {
+        sources
+            .iter()
+            .find(|f| f.name == name && f.sha256 == hash && f.bytes <= LIMIT)
+            .ok_or_else(|| Error::invalid("no approved download source for this runtime"))
     };
-    let (base, _) = location()?;
-    let store = Store::open(&base, CATALOG)?;
+    if let Some((version, dir)) = request {
+        let files = pins(catalog, version)?;
+        if dir.is_none() {
+            // Resolve the entire set before touching the store or starting a transfer.
+            for &(name, hash) in files {
+                source(name, hash)?;
+            }
+        }
+        if system_dependencies(files) {
+            super::managed::preflight()?;
+        }
+    }
+
+    let (base, _) = resolve()?;
+    let store = Store::open(&base, catalog)?;
     let active = match request {
-        Some((version, dir)) => store.install(version, Path::new(dir))?,
-        None => store
-            .active()
-            .map_err(|e| Error::invalid(format!("{e}; {REPAIR}")))?,
+        Some((version, Some(dir))) => store.install(version, Path::new(dir))?,
+        Some((version, None)) => {
+            store.publish(version, pins(catalog, version)?, |name, hash, out| {
+                fetch(source(name, hash)?, out)
+            })?
+        }
+        None => store.active().map_err(|e| recovery(e, REPAIR))?,
     };
     Ok(
         json!({"version":active.version,"directory":base.join(active.generation),"recovered":active.recovered}),
     )
 }
 
-#[cfg(feature = "voice-runtime-trial")]
-pub(super) fn installed() -> Result<Option<PathBuf>> {
-    let (base, custom) = location()?;
+pub(super) fn system_dependencies(files: Files) -> bool {
+    matches!(
+        files,
+        [
+            ("onnxruntime.dll", _),
+            ("daw_probe.dll", _),
+            ("daw_world.dll", _)
+        ]
+    )
+}
+
+// An explicitly selected store takes precedence. Never search PATH or the
+// working directory. Rendering verifies and locks every pinned DLL before loading.
+#[cfg(feature = "basic-release")]
+fn bundled((base, custom): &(PathBuf, bool)) -> Result<Option<(String, PathBuf, Files)>> {
+    if *custom || base.join("active").try_exists()? {
+        return Ok(None);
+    }
+    let version = super::managed::SYSTEM_VERSION;
+    let dir = std::env::current_exe()?.with_file_name(version);
+    if !dir.try_exists()? {
+        return Ok(None);
+    }
+    Ok(Some((version.to_owned(), dir, pins(CATALOG, version)?)))
+}
+
+pub(super) fn installed(versions: &[&str]) -> Result<Option<(String, PathBuf, Files)>> {
+    let location = location(RUNTIME)?;
+    #[cfg(feature = "basic-release")]
+    if let Some(runtime) = bundled(&location)? {
+        if !versions.contains(&runtime.0.as_str()) {
+            return Err(Error::invalid("incompatible bundled voice runtime"));
+        }
+        return Ok(Some(runtime));
+    }
+    let (base, custom) = location;
     if !custom && !base.join("active").try_exists()? {
         return Ok(None);
     }
     let active = Store::open(&base, CATALOG)?
         .active()
-        .map_err(|e| Error::invalid(format!("{e}; {REPAIR}")))?;
-    Ok(Some(base.join(active.generation)))
+        .map_err(|e| recovery(e, REPAIR))?;
+    if !versions.contains(&active.version.as_str()) {
+        let version = versions[0];
+        return Err(Error::invalid(format!(
+            "expected {version}; run voice runtime install {version} --from DIR"
+        )));
+    }
+    let files = pins(CATALOG, &active.version)?;
+    Ok(Some((active.version, base.join(active.generation), files)))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn runtime_catalog_scope() {
+        let versions: Vec<_> = CATALOG.iter().map(|(v, files)| (*v, files.len())).collect();
+        if cfg!(all(
+            feature = "voice-runtime-trial",
+            not(feature = "basic-release")
+        )) {
+            assert_eq!(
+                versions,
+                [
+                    ("voice-runtime-trial-1", 7),
+                    ("voice-runtime-trial-2", 7),
+                    ("voice-runtime-trial-3", 3),
+                ]
+            );
+            let names: Vec<_> = pins(CATALOG, "voice-runtime-trial-3")
+                .unwrap()
+                .iter()
+                .map(|x| x.0)
+                .collect();
+            assert_eq!(names, ["onnxruntime.dll", "daw_probe.dll", "daw_world.dll"]);
+        } else if cfg!(feature = "basic-release") {
+            assert_eq!(versions, [("voice-runtime-1", 3)]);
+        } else {
+            assert!(versions.is_empty());
+        }
+    }
     const CATALOG_TEST: Catalog = &[
         (
             "v1",
@@ -478,19 +628,11 @@ mod tests {
     }
 
     #[test]
-    fn runtime_simulated_transfer_rejects_disconnect_mismatch_and_redirect_then_retries(
-    ) -> Result<()> {
-        // Exercise publication with a five-byte in-memory fixture. No transport
-        // or endpoint catalogue is linked into the CLI.
-        fn transfer(store: &Store<'_>, status: u32, mut body: impl Read) -> Result<Active> {
-            store.publish("v2", pins(CATALOG_TEST, "v2")?, |_, dest| {
-                if status != 200 {
-                    return Err(Error::invalid(format!("HTTP {status}")));
-                }
-                if io::copy(&mut (&mut body).take(6), dest)? != 5 {
-                    return Err(Error::invalid("size mismatch"));
-                }
-                Ok(())
+    fn runtime_transfer_checks_final_status_size_and_digest_before_publish() -> Result<()> {
+        // Feed curl's final response format to the real reader without a connection.
+        fn transfer(store: &Store<'_>, status: &str, mut body: impl Read) -> Result<Active> {
+            store.publish("v2", pins(CATALOG_TEST, "v2")?, |_, _, dest| {
+                download::copy_response(body.by_ref().chain(status.as_bytes()), 5, dest)
             })
         }
         let dir = std::env::temp_dir().join(format!("voice-download-{}", std::process::id()));
@@ -504,15 +646,17 @@ mod tests {
                 Err(io::ErrorKind::ConnectionReset.into())
             }
         }
-        let failure = transfer(&store, 200, b"he".as_slice().chain(Broken));
+        let failure = transfer(&store, "200", b"he".as_slice().chain(Broken));
         assert!(matches!(failure,Err(Error::Io(e)) if e.kind()==io::ErrorKind::ConnectionReset));
         assert!(!root.join("v2-0").try_exists()?);
         for (status, body, diagnostic) in [
-            (302, "hello", "HTTP 302"),
-            (206, "hello", "HTTP 206"),
-            (200, "hell", "size mismatch"),
-            (200, "hello!", "size mismatch"),
-            (200, "other", "SHA-256 mismatch"),
+            ("199", "hello", "HTTP 2xx"),
+            ("300", "hello", "HTTP 2xx"),
+            ("302", "hello", "HTTP 2xx"),
+            ("2xx", "hello", "HTTP 2xx"),
+            ("206", "hell", "size mismatch"),
+            ("200", "hello!", "size mismatch"),
+            ("206", "other", "SHA-256 mismatch"),
         ] {
             let failure = transfer(&store, status, body.as_bytes()).err().unwrap();
             assert!(failure.to_string().contains(diagnostic), "{failure}");
@@ -520,15 +664,105 @@ mod tests {
             assert!(!root.join("v2-0").try_exists()?);
             assert_eq!(store.active()?.version, "v1");
         }
-        let installed = transfer(&store, 200, b"hello".as_slice())?;
+        let installed = transfer(&store, "206", b"hello".as_slice())?;
         assert_eq!(store.active()?.version, "v2");
         assert_eq!(
-            transfer(&store, 200, Broken)?.generation,
+            transfer(&store, "200", Broken)?.generation,
             installed.generation
         );
         fs::write(root.join(installed.generation).join("part"), b"other")?;
         assert_eq!(store.active()?.version, "v1");
         drop(store);
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn pinned_runtime_transfer_and_reuse() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("runtime-fetch-{}", std::process::id()));
+        let args = ["install", "v1"].map(String::from);
+        let sources = [download::Download {
+            name: "part",
+            url: "https://fixture.invalid/runtime/part",
+            sha256: CATALOG_TEST[0].1[0].1,
+            bytes: 3,
+        }];
+        let mut calls = 0;
+        let mut install = || {
+            execute(
+                &args,
+                CATALOG_TEST,
+                &sources,
+                |file, out| {
+                    calls += 1;
+                    assert_eq!(file.url, "https://fixture.invalid/runtime/part");
+                    download::copy_response(&b"abc299"[..], file.bytes, out)
+                },
+                || Ok((root.clone(), false)),
+            )
+        };
+        let first = install()?;
+        assert_eq!(first["version"], "v1");
+        assert_eq!(first, install()?);
+        assert_eq!(calls, 1);
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn local_install_repairs_same_version_and_keeps_the_verified_fallback() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("voice-repair-{}", std::process::id()));
+        fs::create_dir(&dir)?;
+        let source = dir.join("source");
+        fs::create_dir(&source)?;
+        let root = dir.join("store");
+        let run = |args: &[&str]| {
+            let args = args.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+            execute(&args, CATALOG_TEST, &[], download::fetch_https, || {
+                Ok((root.clone(), false))
+            })
+        };
+        let install =
+            |version: &str| run(&["install", version, "--from", source.to_str().unwrap()]);
+        assert!(run(&["install", "v1"])
+            .unwrap_err()
+            .to_string()
+            .contains("no approved download"));
+        assert!(install("unknown")
+            .unwrap_err()
+            .to_string()
+            .contains("unsupported runtime version"));
+        assert!(!root.try_exists()?);
+        let part = source.join("part");
+        fs::write(&part, b"abc")?;
+        let first = install("v1")?;
+        assert_eq!(install("v1")?, first);
+        assert!(install("v2")
+            .unwrap_err()
+            .to_string()
+            .contains("SHA-256 mismatch"));
+        assert_eq!(run(&["status"])?, first);
+        fs::write(&part, b"hello")?;
+        let second = install("v2")?;
+        fs::remove_file(Path::new(second["directory"].as_str().unwrap()).join("part"))?;
+
+        // Losing the rollback write must not silently drop the verified v1.
+        let before = fs::read(root.join("active"))?;
+        FAULT.with(|v| v.set(Some(Fault::DiskFull)));
+        let failure = install("v2");
+        assert!(matches!(failure, Err(Error::Io(e)) if e.raw_os_error() == Some(ERROR_DISK_FULL)));
+        assert_eq!(fs::read(root.join("active"))?, before);
+        let repaired = install("v2")?;
+        assert_ne!(repaired["directory"], second["directory"]);
+        assert_eq!(run(&["status"])?, repaired);
+        fs::write(
+            Path::new(repaired["directory"].as_str().unwrap()).join("part"),
+            b"wrong",
+        )?;
+        let rollback = run(&["status"])?;
+        assert_eq!(rollback["directory"], first["directory"]);
+        assert_eq!(rollback["recovered"], true);
+        assert_eq!(run(&["status"])?, first);
         fs::remove_dir_all(dir)?;
         Ok(())
     }
