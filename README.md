@@ -39,7 +39,23 @@ $daw = Join-Path $env:LOCALAPPDATA 'Programs\Headless DAW\daw.exe'
 & $daw score build .\song.toml --format both
 ```
 
-最後に表示されたフォルダーに `mix.wav` と `song.mid` ができます。`mix.wav` を開くと曲を聴けます。`song.toml` が既にある場合は元の曲を残して別の空フォルダーから始めます。曲を変更した後は `check` と `build` の 2 行を再実行します。
+最後に表示されたフォルダーに `mix.wav` と `song.mid` ができます。`mix.wav` を開くと曲を聴けます。`song.toml` が既にある場合は元の曲を残して別の空フォルダーから始めます。
+
+### 3. 後半を直して再開する
+
+最初に作った `song.toml` を別名で控えてから編集します。自分で直す場合も、次の依頼例と同じ 1 行だけを変更して保存します。
+
+> 曲の後半だけ、鍵盤を少し弱く弾いてください。`song.toml` の `[patterns.answer]` にある `velocity = 80` を `velocity = 64` に変え、前半や音符はそのままにしてください。
+
+再開するときは、`song.toml` がある同じフォルダーで新しい PowerShell を開きます。`generate` は不要です。本体の場所を設定し直し、検査に成功してから書き出します。
+
+```powershell
+$daw = Join-Path $env:LOCALAPPDATA 'Programs\Headless DAW\daw.exe'
+& $daw score check .\song.toml
+& $daw score build .\song.toml --format both
+```
+
+新しく表示されたフォルダーの `mix.wav` と前回の `mix.wav` を聴き比べてください。
 
 ### 更新に失敗したとき
 
