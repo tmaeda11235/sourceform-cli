@@ -26,12 +26,13 @@ $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$gnu/lib/rustlib/x86_64-pc-win
 $env:RUSTFLAGS = '-Clink-self-contained=yes'
 rustfmt --edition 2021 --check src/lib.rs src/main.rs build.rs tests/first_song.rs
 cargo clippy --locked --features basic-release --lib --bins -- -D warnings
+cargo test --locked
 cargo test --locked --features basic-release --test first_song
 cargo build --locked --features basic-release --bin daw
 & ./tools/windows/ci/build.ps1 -SmokeOnly -Binary ./target/debug/daw.exe
 ```
 
-[初曲の試験](../tests/first_song.rs)は、生成した譜面と[同梱例](../examples/first-song/song.toml)の一致、編集した曲の上書き防止と再検査を確認します。試験結果の `1 passed` と、続く書き出しの成功を確認してください。`-SmokeOnly` は WAV と MIDI のヘッダーまで検査します。単体試験とドキュメント内の例も確認するには、同じルートで `cargo test --locked` を実行します。追加のモデルや実行環境が必要な試験は既定でスキップされます。
+[初曲の試験](../tests/first_song.rs)は、生成した譜面と[同梱例](../examples/first-song/song.toml)の一致、編集した曲の上書き防止と再検査を確認します。試験結果の `1 passed` と、続く書き出しの成功を確認してください。`-SmokeOnly` は WAV と MIDI のヘッダーまで検査します。`cargo test --locked` は単体試験とドキュメント内の例も確認します。追加のモデルや実行環境が必要な試験は既定でスキップされます。
 
 ## 2. Canon を同梱するときだけモデルを変換する
 
