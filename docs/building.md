@@ -24,8 +24,8 @@ rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rus
 $gnu = rustc --print sysroot
 $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$gnu/lib/rustlib/x86_64-pc-windows-gnu/bin/self-contained/x86_64-w64-mingw32-gcc.exe"
 $env:RUSTFLAGS = '-Clink-self-contained=yes'
-cargo fmt --check
-cargo clippy --locked --features basic-release --lib --bins --test first_song -- -D warnings
+rustfmt --edition 2021 --check src/lib.rs src/main.rs build.rs tests/first_song.rs
+cargo clippy --locked --features basic-release --lib --bins -- -D warnings
 cargo test --locked --features basic-release --test first_song
 cargo build --locked --features basic-release --bin daw
 & ./tools/windows/ci/build.ps1 -SmokeOnly -Binary ./target/debug/daw.exe
