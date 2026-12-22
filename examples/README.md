@@ -33,4 +33,4 @@ $daw = Join-Path $env:LOCALAPPDATA 'Programs\Headless DAW\daw.exe'
 
 ## 利用条件
 
-この 3 曲の楽曲・歌詞と譜面は [CC0 1.0](LICENSE.txt) です。自由に編曲して使えます。本体や歌声モデルにはそれぞれの利用条件があります。歌声の出力は手元での試聴用です。公開や配布の前に [Canon v1 の利用条件](https://huggingface.co/Canon/nnsvs-wavehax-base/blob/664c78067f6a836439368680297708e13b04602c/THIRD_PARTY_LICENSES.md) を確認してください。
+この 3 曲の楽曲・歌詞と譜面は [CC0 1.0](LICENSE.txt) です。自由に編曲して使えます。本体や歌声モデルにはそれぞれの利用条件があります。歌声の出力は手元での試聴用です。公開や配布の前に [Canon v1 の利用条件](../docs/vocals.md#モデルの利用条件) を確認してください。

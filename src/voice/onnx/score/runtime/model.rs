@@ -16,7 +16,7 @@ pub(in super::super) const CANON: Package = Package {
 const MODELS: &[Model] = &[Model {
     id: "canon",
     purpose: "synthesis",
-    revision: "664c780",
+    revision: env!("CANON_VERSION"),
     #[cfg(feature = "basic-release")]
     compatible: &[super::super::managed::SYSTEM_VERSION],
     #[cfg(not(feature = "basic-release"))]
@@ -30,7 +30,8 @@ const MODELS: &[Model] = &[Model {
         "and redistribution of the base and derived models. Credit is optional. ",
         "Check separate rights for voice databases, recordings and each trained model. ",
         "https://huggingface.co/Canon/nnsvs-wavehax-base/blob/",
-        "664c78067f6a836439368680297708e13b04602c/THIRD_PARTY_LICENSES.md"
+        env!("CANON_REVISION"),
+        "/THIRD_PARTY_LICENSES.md"
     ),
     commercial: true,
     files: &[],
@@ -130,7 +131,7 @@ fn bundled_canon(package: &Package) -> Result<Option<PathBuf>> {
     if !cfg!(feature = "basic-release") || package.report != CANON.report {
         return Ok(None);
     }
-    let dir = std::env::current_exe()?.with_file_name("canon-664c780");
+    let dir = std::env::current_exe()?.with_file_name(concat!("canon-", env!("CANON_VERSION")));
     Ok(dir.try_exists()?.then_some(dir))
 }
 
@@ -304,7 +305,7 @@ fn approved_canon(models: &[Model], runtimes: Catalog) -> Result<&Model> {
         .find(|m| {
             m.id == "canon"
                 && m.purpose == "synthesis"
-                && m.revision == "664c780"
+                && m.revision == env!("CANON_VERSION")
                 && m.package
                     .as_ref()
                     .is_some_and(|p| p.report == CANON.report && p.profile == CANON.profile)
@@ -320,11 +321,19 @@ pub(in super::super) fn selected_canon() -> Result<(PathBuf, &'static [&'static 
     let (root, custom) = location("model")?;
     let bundled = bundled_canon(&CANON)?;
     let hint = if bundled.is_some() {
-        "Canon が未選択です。voice model install canon synthesis 664c780 で登録してください。"
+        concat!(
+            "Canon が未選択です。voice model install canon synthesis ",
+            env!("CANON_VERSION"),
+            " で登録してください。"
+        )
     } else if cfg!(feature = "basic-release") {
         RESTORE_CANON
     } else {
-        "run voice model install canon synthesis 664c780 --from DIR"
+        concat!(
+            "run voice model install canon synthesis ",
+            env!("CANON_VERSION"),
+            " --from DIR"
+        )
     };
     if let Some(path) = default_canon(&root, custom, bundled)? {
         return Ok((path, approved.compatible));
@@ -391,20 +400,20 @@ mod tests {
         let root = std::env::temp_dir().join(format!("canon-terms-{}", std::process::id()));
         let entries = list(&root, catalog())?;
         let model = &entries["models"][0];
-        assert_eq!(model["revision"], "664c780");
+        assert_eq!(model["revision"], env!("CANON_VERSION"));
         assert_eq!(model["commercial"], true);
         assert_eq!(model["local_only"], true);
         let terms = model["terms"].as_str().unwrap();
         assert!(terms.contains("base weights permit commercial use"));
         assert!(terms.contains("separate rights for voice databases"));
-        assert!(terms.contains("664c78067f6a836439368680297708e13b04602c/"));
+        assert!(terms.contains(concat!(env!("CANON_REVISION"), "/")));
         assert!(!terms.contains("Supply"));
         Ok(())
     }
 
     #[test]
     fn automatic_render_needs_both_matching_catalogs() {
-        let mut model = fixture("canon", "664c780", &[], false);
+        let mut model = fixture("canon", env!("CANON_VERSION"), &[], false);
         model.package = Some(CANON);
         let mut models = [model];
         const RUNTIMES: Catalog = &[(
@@ -423,7 +432,7 @@ mod tests {
         models[0].compatible = &["fixture-1"];
         models[0].revision = "unknown";
         assert!(approved_canon(&models, RUNTIMES).is_err());
-        models[0].revision = "664c780";
+        models[0].revision = env!("CANON_VERSION");
         models[0].package = None;
         assert!(approved_canon(&models, RUNTIMES).is_err());
     }
@@ -432,10 +441,13 @@ mod tests {
     fn packaged_model_respects_explicit_selection_and_removal() -> Result<()> {
         let root = std::env::temp_dir().join(format!("model-msi-{}", std::process::id()));
         fs::create_dir(&root)?;
-        let bundled = Some(root.join("canon-664c780"));
+        let bundled = Some(root.join(concat!("canon-", env!("CANON_VERSION"))));
         assert_eq!(default_canon(&root, false, bundled.clone())?, bundled);
         assert!(default_canon(&root, true, bundled.clone())?.is_none());
-        for state in [r#"{"canon:synthesis":"664c780"}"#, "{}"] {
+        for state in [
+            serde_json::json!({ "canon:synthesis": env!("CANON_VERSION") }).to_string(),
+            "{}".to_owned(),
+        ] {
             fs::write(root.join(INDEX), state)?;
             assert!(default_canon(&root, false, bundled.clone())?.is_none());
         }

@@ -51,7 +51,7 @@ the Rust toolchain mirror are also in licenses/mingw-w64/toolchain/.
 See licenses/gcc-12.2.0/COPYING3 and licenses/gcc-12.2.0/COPYING.RUNTIME for the GCC
 runtime terms. Windows supplies msvcrt.dll. No system DLL is included.
 
-Optional singing voice model (Canon v1, 664c780)
+Optional singing voice model (Canon v1, @canon-version@)
 The following Modified BSD License applies to model/qst.hed, supplied
 unchanged as jp_etk_002.hed in ENUNU Training Kit v2.0.0.
 https://github.com/oatsu-gh/enunu_training_kit/blob/v2.0.0/hed/LICENSE.md

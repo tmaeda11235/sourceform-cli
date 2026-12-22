@@ -53,7 +53,7 @@
             </Component>
           </Directory>
           <?ifdef env.DAW_VOICE_MODEL ?>
-          <Directory Id="CanonDir" Name="canon-664c780" ShortName="CANON">
+          <Directory Id="CanonDir" Name="canon-$(env.DAW_CANON_VERSION)" ShortName="CANON">
             <Directory Id="CanonGraphsDir" Name="graphs">
               <Component Id="CanonGraphs" Guid="65EBB869-4CCD-409A-8110-219BEE7911E7" Win64="yes">
                 <File Id="bap_step.onnx" Source="$(env.DAW_VOICE_MODEL)\graphs\bap-step.onnx" KeyPath="no" />

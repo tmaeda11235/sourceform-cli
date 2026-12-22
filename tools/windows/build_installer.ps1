@@ -43,10 +43,12 @@ if ((& $CargoWix wix --version) -ne 'cargo-wix-wix 0.3.8' -or $LASTEXITCODE -ne 
 }
 $previousExe = $env:DAW_RELEASE
 $previousNotices = $env:DAW_NOTICES
+$previousCanon = $env:DAW_CANON_VERSION
 $previousModel = $env:DAW_VOICE_MODEL
 $previousVoice = $env:DAW_VOICE_RUNTIME
 $previousTarget = $env:CARGO_TARGET_DIR
 try {
+    $env:DAW_CANON_VERSION = (& "$PSScriptRoot/release_path.ps1").CanonVersion
     $env:DAW_VOICE_MODEL = if ($VoiceModel) { (Get-Item -LiteralPath $VoiceModel).FullName } else { $null }
     $env:DAW_VOICE_RUNTIME = $voice
     $env:DAW_RELEASE = $exe.FullName
@@ -55,6 +57,7 @@ try {
     & $CargoWix wix --no-build --nocapture -b $WixBin -I "$PSScriptRoot/sourceform.wxs" -o $msi "$PSScriptRoot/../../Cargo.toml" | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'cargo-wix failed.' }
 } finally {
+    $env:DAW_CANON_VERSION = $previousCanon
     $env:DAW_VOICE_MODEL = $previousModel
     $env:DAW_VOICE_RUNTIME = $previousVoice
     $env:DAW_RELEASE = $previousExe

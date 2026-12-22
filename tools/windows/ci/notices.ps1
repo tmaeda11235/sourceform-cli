@@ -55,6 +55,7 @@ if ((Get-FileHash -InputStream $etk.RawContentStream).Hash -ne '4aac9bbc5dc87b84
 }
 $licenseText = ($etk.Content -split '### License text', 2)[1].Trim("`r", "`n")
 $body = (Get-Content -LiteralPath "$PSScriptRoot/BINARY-NOTICES.txt.in" -Raw -Encoding utf8).
+    Replace('@canon-version@', (& "$PSScriptRoot/../release_path.ps1").CanonVersion).
     Replace('@revision@', $Revision).Replace('@daw.exe@', $exeHash).Replace('@etk-license@', $licenseText)
 $text = [Text.StringBuilder]::new($body)
 foreach ($dll in 'daw_probe.dll', 'daw_world.dll', 'onnxruntime.dll') {

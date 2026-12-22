@@ -26,6 +26,11 @@ fn sources(hash: &mut Sha256, path: &Path) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
+    let revision = include_str!("src/voice/canon_revision.txt").trim();
+    assert!(revision.len() == 40 && revision.bytes().all(|b| b.is_ascii_hexdigit()));
+    println!("cargo:rustc-env=CANON_REVISION={revision}");
+    println!("cargo:rustc-env=CANON_VERSION={}", &revision[..7]);
+
     let profile: serde_json::Value =
         serde_json::from_slice(include_bytes!("src/voice/canon_profile.json")).unwrap();
     for (name, pin) in [

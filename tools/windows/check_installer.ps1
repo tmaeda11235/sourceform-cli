@@ -67,6 +67,7 @@ Assert-MsiValue 'SELECT `Value` FROM `Property` WHERE `Property` = ''ARPNOMODIFY
 Assert-MsiValue 'SELECT `Argument` FROM `ControlEvent` WHERE `Dialog_` = ''Maintenance'' AND `Control_` = ''Remove'' AND `Event` = ''Remove'' AND `Ordering` = 1' 'ALL'
 Assert-MsiValue 'SELECT `Argument` FROM `ControlEvent` WHERE `Dialog_` = ''Maintenance'' AND `Control_` = ''Cancel'' AND `Event` = ''EndDialog''' 'Exit'
 $canon = @{}
+$canonDir = 'canon-' + (& "$PSScriptRoot/release_path.ps1").CanonVersion
 if ($Wix) {
     Assert-MsiValue 'SELECT `DefaultDir` FROM `Directory` WHERE `Directory` = ''VoiceDir'' AND `Directory_Parent` = ''DawDir''' 'VOICE1|voice-runtime-1'
     Assert-MsiValue 'SELECT `Directory_` FROM `Component` WHERE `Component` = ''Voice'' AND `KeyPath` = ''VoiceDirKey''' 'VoiceDir'
@@ -80,7 +81,7 @@ if ($Wix) {
         throw 'Unexpected Canon packaging mode.'
     }
     if ($hasCanon) {
-        Assert-MsiValue 'SELECT `DefaultDir` FROM `Directory` WHERE `Directory` = ''CanonDir'' AND `Directory_Parent` = ''DawDir''' 'CANON|canon-664c780'
+        Assert-MsiValue 'SELECT `DefaultDir` FROM `Directory` WHERE `Directory` = ''CanonDir'' AND `Directory_Parent` = ''DawDir''' "CANON|$canonDir"
         # Match the runtime package layout, excluding training-only inputs.
         $profileData = Get-Content -LiteralPath "$PSScriptRoot/../../src/voice/canon_profile.json" -Raw | ConvertFrom-Json -AsHashtable
         $canon['graphs/report.json'] = $profileData.report_sha256
@@ -183,10 +184,10 @@ if ($Wix) {
     # expand.exe extracts cabinet identifiers flat. Reconstruct the verified MSI layout.
     if ($canon.Count) {
         foreach ($folder in 'graphs','model') {
-            New-Item -ItemType Directory -Path "$verified/canon-664c780/$folder" | Out-Null
+            New-Item -ItemType Directory -Path "$verified/$canonDir/$folder" | Out-Null
         }
         foreach ($path in $canon.Keys) {
-            Move-Item -LiteralPath "$verified/$((Split-Path -Leaf $path).Replace('-','_'))" -Destination "$verified/canon-664c780/$path"
+            Move-Item -LiteralPath "$verified/$((Split-Path -Leaf $path).Replace('-','_'))" -Destination "$verified/$canonDir/$path"
         }
     }
     $dir = (New-Item -ItemType Directory -Path "$verified/voice-runtime-1").FullName
