@@ -7,7 +7,19 @@ use std::{collections::BTreeMap, fs, path::Path};
 mod windows;
 // Unit tests never compile the account credential store.
 #[cfg(test)]
-use tests::memory as windows;
+mod windows {
+    pub(super) struct User;
+
+    impl super::Consent for User {
+        fn read(&self, _: &str) -> super::Result<Option<String>> {
+            Ok(None)
+        }
+
+        fn save(&mut self, _: &str, _: &str) -> super::Result<()> {
+            Err(super::bad("account writes disabled in unit tests"))
+        }
+    }
+}
 
 fn target(root: &Path, id: &str, version: &str) -> Result<Table> {
     let config = Config::load(root)?;

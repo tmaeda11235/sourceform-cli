@@ -258,7 +258,7 @@ mod tests {
     fn included_tines_matches_standalone_preview() -> Result<()> {
         let dir = std::env::temp_dir().join(format!("daw-tines-{}", std::process::id()));
         std::fs::create_dir(&dir)?;
-        let bank = include_str!("../../../examples/sound/tines-hard.toml");
+        let bank = include_str!("../../tests/fixtures/sound/tines-hard.toml");
         std::fs::write(dir.join("bank.toml"), bank)?;
         let path = dir.join("song.toml");
         std::fs::write(

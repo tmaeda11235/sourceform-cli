@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn gain_does_not_change_centroid() -> Result<()> {
         let note = render(
-            include_str!("../../examples/sound/instruments.toml"),
+            include_str!("../tests/fixtures/sound/instruments.toml"),
             "tines",
             69,
             48,

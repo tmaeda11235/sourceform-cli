@@ -202,6 +202,8 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 [[package]]
 name = "sourceform-fx-sdk"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a03d8f2067998e48a5fde20e3edc451a6a76145a2acf5fbe068a1236299bd6dd"
 
 [[package]]
 name = "syn"

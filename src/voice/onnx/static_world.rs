@@ -25,7 +25,7 @@ type StaticProbe = unsafe extern "C" fn(
 ) -> i32;
 pub(super) const REPORT_SHA256: &str =
     "6e296326d7d9f570328296ef9e324fd74b0a6ada30280239e5199dd36163d6fc";
-pub(super) const PROFILE: &str = include_str!("../../../../training/src/canon_profile.json");
+pub(super) const PROFILE: &str = include_str!("../canon_profile.json");
 
 fn verify(bytes: &[u8], expected: &str, name: &str) -> Result<()> {
     if format!("{:x}", Sha256::digest(bytes)) != expected {
@@ -446,7 +446,7 @@ mod tests {
             let load = |file: &Path, rows, cols, batch| {
                 crate::voice::matrix(&std::fs::read(file)?, rows, cols, batch)
             };
-            let score = Path::new("../examples/score/vocal").join(format!("{song}.toml"));
+            let score = Path::new("tests/fixtures/score/vocal").join(format!("{song}.toml"));
             let x = crate::voice::timing_inputs::static_world(
                 &root.join("windows-preview"),
                 &score,

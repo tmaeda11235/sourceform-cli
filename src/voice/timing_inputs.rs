@@ -249,7 +249,7 @@ mod tests {
             }
         };
         for (case, frames) in [("short", 400), ("higher", 400), ("long", 800)] {
-            let song = Path::new("../examples/score/vocal").join(format!("{case}.toml"));
+            let song = Path::new("tests/fixtures/score/vocal").join(format!("{case}.toml"));
             let trace = dir.join("timed").join(case);
             let source: Vec<(String, u64, u64)> = serde_json::from_slice(&crate::packages::read(
                 &trace.join("source.json"),

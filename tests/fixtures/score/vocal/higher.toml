@@ -1,0 +1,16 @@
+[project]
+bpm = 120
+beats_per_bar = 4
+order = ["A"]
+
+[tracks.Lead]
+
+[patterns.phrase]
+voice = "vocal"
+step = 1
+notes = ". D4 E4 ."
+vocal = { singer = "yoko", lyrics = "あ い" }
+
+[sections.A]
+bars = 1
+clips = [{ track = "Lead", pattern = "phrase" }]

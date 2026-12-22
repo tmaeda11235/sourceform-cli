@@ -6,7 +6,7 @@ rust-version = "1.70"
 publish = false
 
 [dependencies]
-sourceform-fx-sdk = { path = "../fx-sdk", version = "=0.1.0" }
+sourceform-fx-sdk = "=0.1.0"
 toml = "0.5.11"
 serde_json = "=1.0.108"
 zip = { version = "=0.6.6", default-features = false, features = ["deflate"] }

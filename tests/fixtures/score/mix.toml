@@ -1,0 +1,16 @@
+[tracks.Keys]
+db = -10
+pan = 0.15
+effects = { reverb = 0.12, decay = 1.2 }
+
+[tracks.Bass]
+db = -9
+
+[tracks.Drums]
+db = -8
+
+[master]
+normalize = true
+limiter = true
+target_lufs = -16
+ceiling_dbtp = -1

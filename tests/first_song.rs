@@ -15,7 +15,7 @@ fn first_song_matches_the_generator_and_protects_edits() {
     let created = run(&generate);
     assert!(created.status.success(), "{created:?}");
     let song = dir.join("song.toml");
-    let example = include_str!("../../examples/first-song/song.toml");
+    let example = include_str!("../examples/first-song/song.toml");
     let generated = fs::read_to_string(&song).unwrap();
     assert!(example.lines().eq(generated.lines()));
 

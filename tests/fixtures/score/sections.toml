@@ -1,0 +1,11 @@
+[sections.intro]
+bars = 1
+parts = { Keys = ["chords"] }
+
+[sections.verse]
+bars = 3
+parts = { Keys = ["chords"], Bass = ["low"], Drums = ["pulse"] }
+
+[sections.chorus]
+bars = 2
+parts = { Keys = ["lift"], Bass = ["hook"], Drums = ["pulse", "offbeat"] }

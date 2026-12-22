@@ -225,7 +225,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("static-tempo-{}", std::process::id()));
         fs::create_dir(&dir)?;
         let path = dir.join("song.toml");
-        let src = fs::read_to_string("../examples/score/vocal/short.toml")?;
+        let src = fs::read_to_string("tests/fixtures/score/vocal/short.toml")?;
         for (bpm, frames) in [(60, 800), (96, 500), (240, 200)] {
             fs::write(&path, src.replace("bpm = 120", &format!("bpm = {bpm}")))?;
             let labels = static_world(&path, "Lead")?;
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn static_score_tempo_and_bar_positions() -> Result<()> {
-        let dir = Path::new("../examples/score/vocal");
+        let dir = Path::new("tests/fixtures/score/vocal");
         for name in ["short", "higher", "long", "range"] {
             let path = dir.join(format!("{name}.toml"));
             assert_eq!(static_world(&path, "Lead")?, yoko(&path, "Lead")?);

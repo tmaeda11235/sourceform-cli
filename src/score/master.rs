@@ -273,7 +273,7 @@ mod tests {
     use crate::SampleRate;
 
     fn mix() -> Settings {
-        let settings = include_str!("../../../examples/score/mix.toml")
+        let settings = include_str!("../../tests/fixtures/score/mix.toml")
             .parse::<Value>()
             .unwrap();
         Settings::parse(&settings["master"], 120.).unwrap()

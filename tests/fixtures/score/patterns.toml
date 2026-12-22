@@ -1,0 +1,27 @@
+[patterns.chords]
+voice = "keys"
+notes = "A3+C4+E4 - G3+B3+D4 -"
+step = 1
+
+[patterns.lift]
+voice = "keys"
+notes = "F3+A3+C4+E4 - G3+B3+D4 G4"
+step = 1
+
+[patterns.low]
+voice = "bass"
+notes = "A2 - E2 . G2 - D2 ."
+step = 0.5
+
+[patterns.hook]
+voice = "bass"
+notes = "F2 - C3 . G2 - D3 ."
+step = 0.5
+
+[patterns.pulse]
+voice = "kick"
+notes = "x . . ."
+
+[patterns.offbeat]
+voice = "hat"
+notes = ". . x@65 ."

@@ -779,15 +779,15 @@ extends = "A"
 
     #[test]
     fn example_after_include_expansion() -> Result<()> {
-        let mut doc = include_str!("../../../examples/score/song.toml")
+        let mut doc = include_str!("../../tests/fixtures/score/song.toml")
             .parse::<Value>()
             .unwrap();
         let root = doc.as_table_mut().unwrap();
         root.remove("include");
         for part in [
-            include_str!("../../../examples/score/patterns.toml"),
-            include_str!("../../../examples/score/mix.toml"),
-            include_str!("../../../examples/score/sections.toml"),
+            include_str!("../../tests/fixtures/score/patterns.toml"),
+            include_str!("../../tests/fixtures/score/mix.toml"),
+            include_str!("../../tests/fixtures/score/sections.toml"),
         ] {
             root.extend(part.parse::<Value>().unwrap().as_table().unwrap().clone());
         }

@@ -298,8 +298,7 @@ fn check_report_profile(profile: &Value, report: &Value) -> Result<()> {
 fn check_profile(root: &Path, report: &Value) -> Result<()> {
     use sha2::{Digest, Sha256};
     let profile: Value =
-        serde_json::from_str(include_str!("../../../training/src/world_profile.json"))
-            .map_err(super::json_error)?;
+        serde_json::from_str(include_str!("world_profile.json")).map_err(super::json_error)?;
     check_report_profile(&profile, report)?;
     for (name, expected) in profile["model_sha256"].as_object().unwrap() {
         let bytes = packages::read(&root.join("model").join(name), 1 << 20)?;
@@ -341,7 +340,7 @@ fn check_stage(stage: &Stage, report: &Value) -> Result<()> {
 ///
 /// # Safety
 /// Supply a trusted local probe directory and an absolute path to the DLL
-/// built from rust/native/voice/ort_probe.cpp with its matching ORT dependencies.
+/// built from native/voice/ort_probe.cpp with its matching ORT dependencies.
 /// These files must not be modified or substituted during execution.
 pub unsafe fn replay(reference: &Path, sha256: &str, graphs: &Path, dll: &Path) -> Result<Value> {
     // SAFETY: the caller accepts the same trust requirements as predictions().
@@ -507,8 +506,7 @@ mod tests {
 
     #[test]
     fn profile_rejects_reordered_or_unknown_columns_before_io() {
-        let profile: Value =
-            serde_json::from_str(include_str!("../../../training/src/world_profile.json")).unwrap();
+        let profile: Value = serde_json::from_str(include_str!("world_profile.json")).unwrap();
         let report = json!({"configuration": profile, "graph_sha256": {"timelag":"", "duration":"", "acoustic":""}});
         check_report_profile(&profile, &report).unwrap();
         check_report_profile(&profile, &json!({})).unwrap();

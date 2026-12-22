@@ -157,7 +157,7 @@ pub unsafe fn synthesize_static(dll: &Path, features: &[f64]) -> Result<StereoBu
 ///
 /// # Safety
 /// The absolute path must name the trusted x64 adapter built from
-/// rust/native/voice/world_probe.cpp. Protect it and its dependencies against
+/// native/voice/world_probe.cpp. Protect it and its dependencies against
 /// substitution while calling this function.
 pub unsafe fn synthesize(
     dll: &Path,

@@ -1,0 +1,20 @@
+include = ["mix.toml", "patterns.toml", "sections.toml"]
+
+[project]
+bpm = 108
+order = ["intro", "verse", "chorus", "chorus"]
+
+[quality]
+expected_bars = 8
+required_tracks = ["Keys", "Bass", "Drums"]
+max_true_peak_dbtp = -1
+lufs = [-17, -15]
+
+[[quality.sections]]
+name = "intro"
+forbidden_tracks = ["Bass", "Drums"]
+
+[[quality.sections]]
+name = "chorus"
+required_tracks = ["Keys", "Bass", "Drums"]
+min_active_tracks = 3

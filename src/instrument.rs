@@ -359,7 +359,7 @@ fn prepare(
 mod tests {
     use super::*;
 
-    const BANK: &str = include_str!("../../examples/sound/instruments.toml");
+    const BANK: &str = include_str!("../tests/fixtures/sound/instruments.toml");
 
     #[test]
     fn tines_velocity_is_applied_once() -> Result<()> {

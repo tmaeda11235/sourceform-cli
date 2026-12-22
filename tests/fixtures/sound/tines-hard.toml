@@ -1,0 +1,43 @@
+[instruments.tines]
+mode = "fm"
+fm_ratio = 2.0
+fm_index = 1.6
+fm_index_hard = 3.2
+attack = 0.005
+decay = 0.34
+sustain = 0.21
+release = 0.55
+cutoff = 2100
+filter_env = { octaves = 2.2, attack = 0.003, decay = 0.2, sustain = 0.08, release = 0.3 }
+modulations = [{ target = "level", hz = 4.8, depth = 0.08 }]
+
+[instruments.crystal]
+mode = "additive"
+harmonics = [1, 0.3, 0.08, 0.4, 0.03, 0.13, 0.05, 0.2]
+attack = 0.006
+decay = 0.38
+sustain = 0.08
+release = 1.2
+cutoff = 9000
+unison = 2
+detune_cents = 4
+
+[instruments.drift]
+mode = "subtractive"
+oscillators = [
+  { wave = "triangle", gain = 0.7 },
+  { wave = "saw", gain = 0.25, cents = -3 },
+  { wave = "sine", semitones = -12, gain = 0.3 }
+]
+unison = 3
+detune_cents = 8
+cutoff = 850
+resonance = 0.44
+attack = 0.23
+decay = 0.5
+sustain = 0.7
+release = 0.8
+modulations = [
+  { target = "cutoff", wave = "triangle", hz = 0.65, depth = 0.9 },
+  { target = "pitch", hz = 4.5, depth = 0.035 }
+]

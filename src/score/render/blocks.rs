@@ -131,7 +131,7 @@ audio=[
             doc,
             definitions: Default::default(),
             root: Default::default(),
-            bank: include_str!("../../../../examples/sound/tines-hard.toml")
+            bank: include_str!("../../../tests/fixtures/sound/tines-hard.toml")
                 .parse()
                 .unwrap(),
             samples: [(
