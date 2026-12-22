@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tmaeda11235/sourceform-training
-          ref: bc52ad4df2d5324bdeb218e55b180e6439e97667
+          ref: 038afb7ebcb445f84bd1464526151c90778866ba
           path: training
           persist-credentials: false
 
