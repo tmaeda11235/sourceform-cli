@@ -9,7 +9,9 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
 $files = @(Import-Csv -LiteralPath "$PSScriptRoot/notices.tsv" -Delimiter "`t")
-if ($files.Count -ne 63 -or ($files.path | Sort-Object -Unique).Count -ne 63) { throw 'Unexpected notice list.' }
+if (!$files.Count -or @($files.path | Sort-Object -Unique).Count -ne $files.Count) {
+    throw 'Empty notice list or duplicate path.'
+}
 $exeHash = (Get-FileHash -LiteralPath $Binary).Hash.ToLowerInvariant()
 $body = (Get-Content -LiteralPath "$PSScriptRoot/BINARY-NOTICES.txt.in" -Raw -Encoding utf8).
     Replace('@revision@', $Revision).Replace('@daw.exe@', $exeHash)

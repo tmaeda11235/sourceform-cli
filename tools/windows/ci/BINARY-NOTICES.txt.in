@@ -3,8 +3,18 @@ Sourceform CLI 0.1.0 — Windows x64 build
 Original portions of Sourceform CLI
 Copyright (c) 2026 tmaeda11235
 
-The application is distributed under AGPL-3.0-or-later. See LICENSE and
-LICENSES.md. SDK and dependency notices follow in this file.
+Sourceform CLI is distributed under the GNU Affero General Public License,
+version 3 or (at your option) any later version (AGPL-3.0-or-later).
+See LICENSE below for the unmodified version 3 license text.
+
+The CLI uses sourceform-fx-sdk 0.1.0 under the MIT license.
+Copyright (c) 2026 tmaeda11235
+See licenses/THIRD-PARTY-NOTICES/sourceform-fx-sdk-0.1.0/LICENSE-MIT below.
+The Cargo dependencies listed in licenses/THIRD-PARTY-NOTICES/README.txt
+are subject to their respective licenses.
+
+The compositions, lyrics and scores of the three example songs are
+dedicated under CC0 1.0. This does not cover voice models.
 
 This build includes Rust standard library components from Rust 1.70.0
 (90c541806). Copyrights are retained by the respective Rust contributors.
