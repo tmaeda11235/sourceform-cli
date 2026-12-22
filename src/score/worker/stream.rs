@@ -388,7 +388,7 @@ fn run_with(
 
 #[cfg(all(test, windows, target_arch = "x86_64"))]
 #[test]
-#[ignore = "build the settings_worker example first"]
+#[ignore = "build the SDK gain_fx with --features registered into this target directory (docs/building.md)"]
 fn registered_audio_fixture() -> Result<()> {
     use sha2::{Digest, Sha256};
     use std::fs;
@@ -397,7 +397,7 @@ fn registered_audio_fixture() -> Result<()> {
         .unwrap()
         .parent()
         .unwrap()
-        .join("examples/settings_worker.exe");
+        .join("gain_fx.exe");
     let hash = format!("{:x}", Sha256::digest(fs::read(&exe)?));
     let root = std::env::temp_dir().join(format!("daw-fx-song-{}", std::process::id()));
     fs::create_dir(&root)?;
@@ -431,15 +431,26 @@ parts={Lead=["line"]}
             |path| {
                 let mut project = Project::open(path)?;
                 project.score.tracks[0].workers = serde_json::json!([{
-                    "plugin":"fx/studio@1.0.0","sha256":hash,"bypass":false,
-                    "params":{"gain":0.5,"flip":0},"automation":{}
+                    "plugin":"fx/demo-gain@0.1.0","sha256":hash,"bypass":false,
+                    "params":{"ratio":0.5},"automation":{}
                 }]);
                 Ok(project)
             },
             |_, stage, input, block, timeout| {
                 // Only this test's known example receives the resolved settings.
-                assert_eq!(stage["plugin"], "fx/studio@1.0.0");
+                assert_eq!(stage["plugin"], "fx/demo-gain@0.1.0");
                 assert_eq!(stage["sha256"], hash);
+                // gain_fx consumes the settings line but uses a fixed factor.
+                // Check the wire payload independently of its output samples.
+                let header = prefix(Some(stage))?;
+                let json = header
+                    .strip_prefix(b"DAWSET01")
+                    .unwrap()
+                    .strip_suffix(b"\n")
+                    .unwrap();
+                let sent: serde_json::Value = serde_json::from_slice(json).unwrap();
+                assert_eq!(&sent, stage);
+                assert_eq!(sent["params"]["ratio"], 0.5);
                 let worker = Registration::register(&exe, &hash, true)?;
                 let first = input
                     .frames()

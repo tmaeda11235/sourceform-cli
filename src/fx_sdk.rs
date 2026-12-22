@@ -32,19 +32,17 @@ pub fn write(output: impl Write, audio: &StereoBuffer) -> Result<()> {
     write_frames(output, audio.frames().iter().map(|f| f.map(|x| x as f32))).map_err(host_error)
 }
 
-fn process(
-    input: impl Read,
-    output: impl Write,
-    effect: impl FnOnce(&mut [[f32; 2]]) -> Result<()>,
-) -> Result<()> {
-    let mut frames = read_frames(input).map_err(host_error)?;
-    effect(&mut frames)?;
-    write_frames(output, frames.into_iter()).map_err(host_error)
-}
-
 /// Entry point for a standalone, length-preserving effect. Reserve stdout for PCM.
 pub fn run(effect: impl FnOnce(&mut [[f32; 2]]) -> Result<()>) -> Result<()> {
-    process(io::stdin().lock(), io::stdout().lock(), effect)
+    // Preserve the caller's error variant while the SDK handles the protocol and I/O.
+    let mut failure = None;
+    let result = sourceform_fx_sdk::run(|frames| {
+        effect(frames).map_err(|error| {
+            failure = Some(error);
+            io::Error::from(io::ErrorKind::Other)
+        })
+    });
+    failure.map_or_else(|| result.map_err(host_error), Err)
 }
 
 #[cfg(test)]
@@ -63,12 +61,13 @@ mod tests {
         assert_eq!(&input[16..20], &0.25_f32.to_le_bytes());
         assert_eq!(&input[20..24], &(-1_f32).to_le_bytes());
         let mut out = vec![];
-        process(&input[..], &mut out, |audio| {
-            for x in audio.iter_mut().flatten() {
-                *x *= 0.5;
-            }
-            Ok(())
-        })?;
+        let audio = read(&input[..])?;
+        let gain = audio
+            .into_frames()
+            .into_iter()
+            .map(|f| f.map(|x| x * 0.5))
+            .collect();
+        write(&mut out, &StereoBuffer::new(SampleRate::new(44100)?, gain)?)?;
         assert_eq!(read(&out[..])?.frames(), &[[0.125, -0.5], [1., 0.]]);
         Ok(())
     }
@@ -80,11 +79,9 @@ mod tests {
         let valid = StereoBuffer::new(rate, vec![[f64::from(f32::MAX), 0.]])?;
         write(&mut data, &valid)?;
         assert_eq!(read(&data[..])?.frames(), valid.frames());
-        let invalid = process(&data[..], io::sink(), |frames| {
-            frames[0][0] = f32::NAN;
-            Ok(())
-        })
-        .unwrap_err();
+        let invalid = write_frames(io::sink(), [[f32::NAN, 0.]].into_iter())
+            .map_err(host_error)
+            .unwrap_err();
         assert!(matches!(invalid, Error::InvalidInput(_)));
         struct Broken;
         impl Read for Broken {
@@ -124,12 +121,7 @@ mod tests {
             assert!(read(&bad[..]).is_err());
         }
         let mut out = vec![];
-        assert!(process(&input[..], &mut out, |frames| {
-            frames[0][0] = f32::INFINITY;
-            Ok(())
-        })
-        .is_err());
-        assert!(process(&input[..], &mut out, |_| Err(Error::invalid("stopped"))).is_err());
+        assert!(write_frames(&mut out, [[f32::INFINITY, 0.]].into_iter()).is_err());
         let large = StereoBuffer::new(SampleRate::new(44100)?, vec![[f64::MAX; 2]])?;
         assert!(write(&mut out, &large).is_err());
         assert!(out.is_empty());

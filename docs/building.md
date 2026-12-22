@@ -34,6 +34,17 @@ cargo build --locked --features basic-release --bin daw
 
 [初曲の試験](../tests/first_song.rs)は、生成した譜面と[同梱例](../examples/first-song/song.toml)の一致、編集した曲の上書き防止と再検査を確認します。試験結果の `1 passed` と、続く書き出しの成功を確認してください。`-SmokeOnly` は WAV と MIDI のヘッダーまで検査します。`cargo test --locked` は単体試験とドキュメント内の例も確認します。追加のモデルや実行環境が必要な試験は既定でスキップされます。
 
+### 登録 FX の音声受け渡しを試す場合
+
+Windows x64 で [SDK のソース](https://github.com/tmaeda11235/sourceform-fx-sdk) を本体の隣の `sourceform-fx-sdk` に置き、同じ画面で本体のルートから実行します。試験は自分でビルドした `gain_fx.exe` を直接起動します。信頼できるソースを使ってください。
+
+```powershell
+cargo build --locked --manifest-path ../sourceform-fx-sdk/examples/fx-gain/Cargo.toml --features registered --bin gain_fx --target-dir ./target
+cargo test --locked --lib registered_audio_fixture --target-dir ./target -- --ignored
+```
+
+設定ヘッダーを照合し、固定ゲイン 0.5 の処理結果と全曲・区間の WAV を確認します。Windows の導入記録は変更しません。
+
 ## 2. Canon を同梱するときだけモデルを変換する
 
 Ubuntu 22.04 x64 に Git、Python 3.10、pip、C/C++ ビルドツールを用意し、[モデルの利用条件](vocals.md#モデルの利用条件)を確認します。[本体のワークフロー](../.github/workflows/windows.yml)で `tmaeda11235/sourceform-training` の取得に指定された 40 桁のコミット ID を控えます。これが本体と組み合わせる[変換ツール](https://github.com/tmaeda11235/sourceform-training)の版です。本体と同じコミットの [歌声プロファイル](../src/voice/) を使うため、本体のソースのルートから Bash で次を実行します。`--fetch` はモデルの原本を取得します。
