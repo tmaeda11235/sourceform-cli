@@ -1,0 +1,30 @@
+name: 報告・提案
+description: Sourceform CLI の改善を提案したり、不具合を報告したりします。
+body:
+  - type: markdown
+    attributes:
+      value: 公開されます。個人情報、認証情報、録音、ローカルの絶対パス、内部記録は含めないでください。
+  - type: dropdown
+    id: category
+    attributes:
+      label: 種別
+      options:
+        - 要望
+        - 作業
+        - 課題
+        - 障害
+        - リスク
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: 何をしたいですか。どんな影響がありますか。
+      description: 不具合の場合は、使った版、再現手順と実際の結果も分かる範囲で教えてください。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 期待する結果と確認方法
+      description: 前提となる作業や関連する Issue があれば併記してください。

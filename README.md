@@ -38,7 +38,7 @@ $daw = Join-Path $env:LOCALAPPDATA 'Programs\Headless DAW\daw.exe'
 - [曲に外部 FX をかける](docs/fx.md)か、[Rust SDK と作例](https://github.com/tmaeda11235/sourceform-fx-sdk)で自作する。
 - [自分の録音で歌声モデルを追加学習する](https://github.com/tmaeda11235/sourceform-training)。
 
-[ソースからビルド](docs/building.md)
+[ソースからビルド](docs/building.md) · [不具合の報告・改善の提案](CONTRIBUTING.md)
 
 ## ライセンスと権利表示
 
