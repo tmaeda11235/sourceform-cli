@@ -11,7 +11,7 @@ if ([BitConverter]::ToInt32($pe,$header) -ne 0x4550 -or [BitConverter]::ToUInt16
 }
 # Catch the known optional voice experiment without launching it.
 if ([Text.Encoding]::ASCII.GetString($pe).Contains('voice-runtime-trial-')) {
-    throw 'Voice runtime trial build detected. Rebuild the basic CLI with tools/windows/build_release.ps1.'
+    throw 'Voice runtime trial build detected. Rebuild the basic CLI with tools/windows/ci/build_release.ps1.'
 }
 $dumpbin = $null
 $tool = Get-Command dumpbin.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -31,12 +31,12 @@ $dlls = @($report | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[\
 if ($dlls -notcontains 'kernel32.dll') { throw 'Could not verify Windows DLL dependencies.' }
 $dynamic = $dlls -match '^(vcruntime|msvcp\d|msvcr\d|concrt\d|vcomp\d|ucrtbase|api-ms-win-crt-)'
 if ($dynamic) {
-    throw "Dynamic MSVC runtime dependency: $($dynamic -join ', '). Rebuild with tools/windows/build_release.ps1."
+    throw "Dynamic MSVC runtime dependency: $($dynamic -join ', '). Rebuild with tools/windows/ci/build_release.ps1."
 }
 
 # Check the basic build before packaging. Old installed versions remain valid migration inputs.
 if ($ForDistribution -and ![Text.Encoding]::ASCII.GetString($pe).Contains('only isolated --registered workers are supported')) {
-    throw 'Expected a build restricted to isolated, registered workers. Rebuild with tools/windows/build_release.ps1.'
+    throw 'Expected a build restricted to isolated, registered workers. Rebuild with tools/windows/ci/build_release.ps1.'
 }
 
 if ($ForDistribution) {
@@ -45,7 +45,7 @@ if ($ForDistribution) {
     $bytes = [Text.Encoding]::Latin1.GetString($pe)
     # CodeView's RSDS signature is followed by a 16-byte GUID and 4-byte age.
     if ($bytes -match 'RSDS[\s\S]{20}(?:[A-Z]:|[\\/])') {
-        throw 'Absolute PDB path in release executable. Rebuild with tools/windows/build_release.ps1.'
+        throw 'Absolute PDB path in release executable. Rebuild with tools/windows/ci/build_release.ps1.'
     }
     # GitHub-hosted Windows shares a generic profile name with Rust's prebuilt
     # libraries. Check the actual build locations instead of that shared name.
@@ -64,7 +64,7 @@ if ($ForDistribution) {
         $wideSlash = [Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes($local.Replace('\','/')))
         if ($text.Contains($local, [StringComparison]::OrdinalIgnoreCase) -or
             $bytes.Contains($wide) -or $bytes.Contains($wideSlash)) {
-            throw 'Development path in release executable. Rebuild with tools/windows/build_release.ps1.'
+            throw 'Development path in release executable. Rebuild with tools/windows/ci/build_release.ps1.'
         }
     }
 }
